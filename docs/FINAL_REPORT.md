@@ -1,12 +1,20 @@
 # Final verification report
 
 Date: 2026-12-17
-Baseline preserved: `d69f83d`
+Baseline before this QA follow-up: `7d6cc2e` (release candidate `e2bc50d` plus the local live-auth repair)
 Branch: `feat/backend-foundation`
 
 ## Release candidate summary
 
 The existing ExpenseSplitter feature set remains in place. This pass added WCAG contrast/label corrections, automated axe and keyboard checks, actual browser screenshots, deterministic runner fault injection, reliable Windows process exit reporting, and disposable database backup/restore plus CA-verified TLS checks. It did not add hosted services or change the product scope.
+
+## Real-user QA follow-up (2026-12-17)
+
+- Added [the user guide](USER_GUIDE.md) and [the UX audit](UX_AUDIT.md), with actual Chromium screenshots in `docs/screenshots/ux-*.png`.
+- The actual app at `http://localhost:5173` passed the four-user Chromium walkthrough with Harsh, Aman, Rahul and Priya. It verified the required ₹1,200/₹850/₹600 expenses, balances (+₹460/+₹120/+₹30/−₹610), pending ₹460 Priya-to-Harsh settlement, UPI intent/QR, cancellation/re-request/confirmation, and revised balances (₹0/+₹120/+₹30/−₹150). No payment was made.
+- Fixed session-restoration feedback, duplicate submits during slow expense/settlement requests, stale error banners, missing display-name controls, and a profile-label contrast failure. The financial action controls passed delayed double-click checks; profile settings are now Axe-compliant.
+- Isolated MySQL migration and integrations passed (auth 5/5; finance 1/1). All four Chromium browser tests passed, including the new walkthrough and keyboard check. Firefox's basic shared-expense/auth/keyboard checks passed, but its expanded four-user scenario timed out after 240 seconds at the profile-details action. WebKit keyboard traversal passed, while its shared-expense workflow timed out waiting for an expense field that appeared in the post-timeout snapshot. The overall three-engine browser gate remains **incomplete**; see `UX_AUDIT.md`.
+- Current code checks passed; `npm audit --audit-level=low` found 0 vulnerabilities and `npm run build:web` passed. The development DB was not reset; synthetic QA records were added. Disposable tmpfs regression containers were cleaned up. The actual localhost app remains running.
 
 ## Verified evidence
 

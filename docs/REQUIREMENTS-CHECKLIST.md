@@ -9,6 +9,7 @@ The current README describes the implemented Express, MySQL, React product. The 
 | Requirement | Status | Evidence and limit |
 |---|---|---|
 | Account registration/login, protected API, profile | Verified locally | Isolated auth integration: 5/5; actual localhost browser journey passed after pinning the local MySQL server public key; browser flow covers registration, sign-in, sign-out, and synthetic accounts. |
+| First-time hostel user workflow and financial clarity | Verified in Chromium; cross-engine gate incomplete | Actual four-account browser walkthrough verified group setup, all split types, expected balances, settlement/UPI flow and confirmation. See `UX_AUDIT.md`; full Firefox/WebKit workflow checks timed out in this environment. |
 | IIT-R/Channeli identity sign-in from earliest proposal | Missing | Current app uses email/password. No institutional identity provider or credentials are configured. |
 | Groups, members, group-scoped authorization | Verified locally | Finance integration verifies out-of-group denial; browser journey creates groups and adds a synthetic member. |
 | Equal, exact and percentage splits with paise arithmetic | Verified locally | Unit and isolated database cases cover deterministic allocation, remainder and zero shares. |

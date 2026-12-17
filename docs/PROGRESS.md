@@ -2,7 +2,7 @@
 
 Date: 2026-12-17
 Branch: `feat/backend-foundation`
-Latest committed baseline before live-app fix: `e2bc50d`
+Latest committed baseline before this QA follow-up: `7d6cc2e` (the local live-auth repair based on release candidate `e2bc50d`)
 
 ## Implemented
 
@@ -15,6 +15,14 @@ Latest committed baseline before live-app fix: `e2bc50d`
 - `scripts/verify-backup-restore.mjs` performs a CA-verified TLS connection and schema/data backup/restore between unpublished network-isolated tmpfs MySQL containers.
 
 ## Latest verification
+
+- UX QA follow-up (2026-12-17): the actual localhost Chromium walkthrough completed with four synthetic users through registration, group setup, all three split types, exact expected balances, UPI intent/QR preview, and synthetic settlement cancellation/confirmation. Slow-submit double-click checks created only one expense and one settlement request. Invalid auth/splits, duplicate registration, expiry recovery, missing UPI, unauthenticated group access, profile updates, history, templates and 390/820/1440 px layouts were exercised. Actual screenshots are `docs/screenshots/ux-*.png`.
+- UX corrections: added a session-restoration status, disabled expense/settlement submits while requests are pending, cleared stale errors after corrected requests, exposed profile display-name editing and darkened its label after Axe found 3.26:1 contrast. The new Chromium walkthrough and standalone WebKit keyboard check passed on the actual app; the settings/dashboard Axe check passed in Chromium. Firefox keyboard traversal passed in the isolated suite.
+- Isolated DB regression (safe tmpfs schema): migration 001 passed; unit/API suite 20 passed/2 DB-only skips; auth integration 5/5; finance integration 1/1. The three-engine browser suite passed the four Chromium tests. The Firefox four-user run timed out after 240 seconds at profile details, and the WebKit shared-expense workflow timed out waiting for the expense textbox even though the failure snapshot later showed it rendered; the overall cross-engine suite is therefore incomplete. Short WebKit keyboard traversal passed against localhost. No claim of full three-engine workflow completion.
+- `npm run check`, `npm run build:web`, `npm audit --audit-level=low` (0 vulnerabilities) and `git diff --check` passed. Existing `/api/health/ready` remains healthy through Vite on port 5173; both favicon URLs return 200.
+- The local development DB was not reset. This QA added only synthetic users, group/expenses and settlement records. Isolated tmpfs test containers were stopped/removed; the named development DB container remained healthy.
+
+## Release-candidate implementation and prior verification
 
 - Live development application incident (2026-12-17): registration/login failures were caused by MySQL 8.4 `caching_sha2_password` RSA key retrieval being correctly disabled by mysql2. Pinned the existing container's public key in gitignored `backend/database/local/` and configured it through local `.env` `DB_SERVER_PUBLIC_KEY`; no insecure key-retrieval option or TLS verification bypass was used. Existing MySQL container remained healthy. Migration history showed `001_initial_schema` applied; `npm run db:migrate` skipped it and made no schema changes.
 - Actual localhost browser journey: Playwright Chromium reused `http://localhost:5173` and the proxied API at port 5000. Both live-app tests passed, including synthetic registration/login, group creation/member addition, equal/exact/percentage expenses, edits/removal, balances and settlement request/cancel/confirm/QR. `/api/health/ready` returned database connected. `favicon.svg` and `favicon.ico` both return HTTP 200.

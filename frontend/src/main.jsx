@@ -71,6 +71,9 @@ function App() {
   const [templateKey, setTemplateKey] = useState("");
   const [participantWeights, setParticipantWeights] = useState({});
   const [busy, setBusy] = useState(false);
+  const [expenseBusy, setExpenseBusy] = useState(false);
+  const [settlementBusy, setSettlementBusy] = useState(false);
+  const [authLoading, setAuthLoading] = useState(Boolean(token));
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -85,7 +88,7 @@ function App() {
   }
 
   useEffect(() => {
-    if (!token) return;
+    if (!token) { setAuthLoading(false); return; }
     let live = true;
     request("/api/auth/me", { token }).then(({ user: profile }) => {
       if (!live) return;
@@ -93,9 +96,9 @@ function App() {
       return loadGroups(token);
     }).catch((reason) => {
       if (!live) return;
-      if (reason.status === 401) { sessionStorage.removeItem("expense-token"); setToken(null); setUser(null); }
+      if (reason.status === 401) { sessionStorage.removeItem("expense-token"); setToken(null); setUser(null); setAuthLoading(false); }
       else setError(reason.message);
-    });
+    }).finally(() => { if (live) setAuthLoading(false); });
     return () => { live = false; };
   }, [token]);
 
@@ -146,6 +149,9 @@ function App() {
 
   async function addExpense(event) {
     event.preventDefault();
+    if (expenseBusy) return;
+    setError("");
+    setExpenseBusy(true);
     try {
       const amountPaise = parseRupees(expenseAmount);
       const participants = members.map(({ id }) => ({ userId: id, ...(splitType === "exact" ? { weight: parseRupees(participantWeights[id] || "0") } : splitType === "percentage" ? { weight: parsePercent(participantWeights[id] || "0") } : {}) }));
@@ -153,6 +159,7 @@ function App() {
       await request(`/api/groups/${activeId}/expenses${editingExpense ? `/${editingExpense.id}` : ""}`, { token, method: editingExpense ? "PATCH" : "POST", body: JSON.stringify(body) });
       clearExpenseForm(); setNotice(editingExpense ? "Expense updated." : `Expense added${splitType === "equal" ? " and split evenly" : ""}.`); await refresh();
     } catch (reason) { setError(reason.message); }
+    finally { setExpenseBusy(false); }
   }
 
   function clearExpenseForm() {
@@ -175,10 +182,13 @@ function App() {
   }
 
   async function createSettlement(payment) {
+    if (settlementBusy) return;
+    setSettlementBusy(true);
     try {
       await request(`/api/groups/${activeId}/settlements`, { token, method: "POST", body: JSON.stringify({ fromUser: payment.fromUser, toUser: payment.toUser, amountPaise: payment.amountPaise }) });
       setNotice("Settlement request created."); await refresh();
     } catch (reason) { setError(reason.message); }
+    finally { setSettlementBusy(false); }
   }
 
   async function confirmSettlement(id) {
@@ -192,12 +202,14 @@ function App() {
   }
 
   async function loadPaymentIntent(id) {
+    setError("");
     try {
       const data = await request(`/api/groups/${activeId}/settlements/${id}/payment-intent`, { token });
       setPaymentIntents((current) => ({ ...current, [id]: data.paymentIntent }));
     } catch (reason) { setError(reason.message); }
   }
 
+  if (authLoading) return <main className="session-loading"><p role="status">Restoring your session…</p></main>;
   if (!token || !user) return <AuthScreen onSubmit={authenticate} busy={busy} error={error} />;
 
   return <div className="app-shell">
@@ -232,13 +244,13 @@ function App() {
           </div>
 
           <div className="content-grid">
-            <section className="panel expense-panel"><div className="panel-heading"><div><span className="card-kicker">THE SHARED TAB</span><h2>Recent expenses</h2></div><span className="count-pill">{expenses.length}</span></div>
+              <section className="panel expense-panel"><div className="panel-heading"><div><span className="card-kicker">THE SHARED TAB</span><h2>Recent expenses</h2></div><span className="count-pill">{expenses.length}</span></div>
               <form className="expense-form" onSubmit={addExpense}>
                 <label className="field"><span>WHAT WAS IT?</span><input name="description" value={expenseDescription} onChange={(event) => setExpenseDescription(event.target.value)} placeholder="Groceries, chai, Wi-Fi…" maxLength="255" required /></label>
                 <label className="field amount-field"><span>AMOUNT (INR)</span><div className="amount-input"><span>₹</span><input name="amount" value={expenseAmount} onChange={(event) => setExpenseAmount(event.target.value)} placeholder="0.00" inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required /></div></label>
                 <label className="field"><span>SPLIT TYPE</span><select name="splitType" value={splitType} onChange={(event) => setSplitType(event.target.value)}><option value="equal">Equal split</option><option value="exact">Exact amounts</option><option value="percentage">Percentages</option></select></label>
                 <label className="field"><span>QUICK TEMPLATE</span><select aria-label="Expense template" value={templateKey} onChange={(event) => { const value = event.target.value; setTemplateKey(value); const selected = templates.find((item) => item.key === value); if (selected && (!expenseDescription || templates.some((item) => item.description === expenseDescription))) setExpenseDescription(selected.description); }}><option value="">No template</option>{templates.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
-                <button className="button button-primary expense-submit" type="submit">{editingExpense ? "Save changes" : "Add expense"} <span>↗</span></button>
+                <button className="button button-primary expense-submit" type="submit" disabled={expenseBusy}>{expenseBusy ? "Saving…" : editingExpense ? "Save changes" : "Add expense"} {!expenseBusy && <span>↗</span>}</button>
                 {splitType !== "equal" && <fieldset className="participant-splits"><legend>{splitType === "exact" ? "Share amount for each member" : "Share percentage for each member"}</legend>{members.map((member) => <label className="participant-share" key={member.id}><span>{member.name}{member.id === user.id ? " (you)" : ""}</span><span className="share-input-wrap"><input aria-label={`${member.name} ${splitType === "exact" ? "share amount in rupees" : "share percentage"}`} inputMode="decimal" value={participantWeights[member.id] ?? (splitType === "exact" ? "0.00" : "0.00")} onChange={(event) => setParticipantWeights((current) => ({ ...current, [member.id]: event.target.value }))} /><small>{splitType === "exact" ? "₹" : "%"}</small></span></label>)}</fieldset>}
                 {editingExpense && <button className="text-button cancel-edit" type="button" onClick={clearExpenseForm}>Cancel edit</button>}
               </form>
@@ -246,7 +258,7 @@ function App() {
             </section>
 
               <aside className="right-column"><section className="panel people-panel"><div className="panel-heading"><div><span className="card-kicker">THE CREW</span><h2>People</h2></div></div><div className="people-list">{members.map((member, i) => <div className="person-row" key={member.id}><span className={`person-avatar person-${i % 5}`}>{member.name.slice(0, 1).toUpperCase()}</span><span className="person-copy"><b>{member.name}{member.id === user.id && <i>you</i>}</b><small>{member.role === "admin" ? "Group admin" : member.email}</small></span><strong className={BigInt(balances.find((row) => row.userId === member.id)?.netPaise || 0) >= 0n ? "text-positive" : "text-negative"}>{money(balances.find((row) => row.userId === member.id)?.netPaise)}</strong></div>)}</div><ProfileSettings token={token} user={user} onSaved={(profile) => setUser({ ...profile, id: String(profile.id) })} onError={(message) => setError(message)} />{activeGroup.role === "admin" && <AddMember token={token} groupId={activeId} onAdded={async () => { setNotice("Member added to the group."); await refresh(); }} onError={(message) => setError(message)} />}</section>
-              <section className="panel settle-panel"><div className="panel-heading"><div><span className="card-kicker">KEEP IT SIMPLE</span><h2>Settle up</h2></div><span className="settle-icon">↗</span></div>{payments.length === 0 ? <p className="settled-note">All square. No payments needed right now.</p> : <div className="payment-list">{payments.slice(0, 3).map((payment, i) => <div className="payment-row" key={`${payment.fromUser}-${payment.toUser}-${i}`}><span>{members.find((m) => m.id === payment.fromUser)?.name || "Member"} <span className="arrow">→</span> {members.find((m) => m.id === payment.toUser)?.name || "Member"}</span><b>{money(payment.amountPaise)}</b>{payment.fromUser === user.id && <button className="text-button" onClick={() => createSettlement(payment)}>Request settle-up</button>}</div>)}</div>}{settlements.filter((item) => item.status === "pending" && item.to_user === user.id).map((item) => <div className="confirm-row" key={item.id}><span>Confirm {money(item.amount_paise)} received</span><button className="button button-small" onClick={() => confirmSettlement(item.id)}>Confirm</button></div>)}{settlements.filter((item) => item.status === "pending" && item.from_user === user.id).map((item) => <div className="payment-qr-row" key={`pay-${item.id}`}><div className="confirm-row"><span>{money(item.amount_paise)} requested</span>{paymentIntents[item.id] ? <a className="text-button" href={paymentIntents[item.id]}>Open UPI app ↗</a> : <button className="text-button" onClick={() => loadPaymentIntent(item.id)}>Show payment QR</button>}</div>{paymentIntents[item.id] && <div className="payment-qr"><QRCodeSVG value={paymentIntents[item.id]} size={132} level="M" title="UPI payment QR code" /><small>Scan with your UPI app. Confirm the payment here after it completes.</small></div>}<button className="text-button danger-action" onClick={() => cancelSettlement(item.id)}>Cancel request</button></div>)}</section>
+              <section className="panel settle-panel"><div className="panel-heading"><div><span className="card-kicker">KEEP IT SIMPLE</span><h2>Settle up</h2></div><span className="settle-icon">↗</span></div>{payments.length === 0 ? <p className="settled-note">All square. No payments needed right now.</p> : <div className="payment-list">{payments.slice(0, 3).map((payment, i) => <div className="payment-row" key={`${payment.fromUser}-${payment.toUser}-${i}`}><span>{members.find((m) => m.id === payment.fromUser)?.name || "Member"} <span className="arrow">→</span> {members.find((m) => m.id === payment.toUser)?.name || "Member"}</span><b>{money(payment.amountPaise)}</b>{payment.fromUser === user.id && <button className="text-button" disabled={settlementBusy} onClick={() => createSettlement(payment)}>{settlementBusy ? "Sending…" : "Request settle-up"}</button>}</div>)}</div>}{settlements.filter((item) => item.status === "pending" && item.to_user === user.id).map((item) => <div className="confirm-row" key={item.id}><span>Confirm {money(item.amount_paise)} received</span><button className="button button-small" onClick={() => confirmSettlement(item.id)}>Confirm</button></div>)}{settlements.filter((item) => item.status === "pending" && item.from_user === user.id).map((item) => <div className="payment-qr-row" key={`pay-${item.id}`}><div className="confirm-row"><span>{money(item.amount_paise)} requested</span>{paymentIntents[item.id] ? <a className="text-button" href={paymentIntents[item.id]}>Open UPI app ↗</a> : <button className="text-button" onClick={() => loadPaymentIntent(item.id)}>Show payment QR</button>}</div>{paymentIntents[item.id] && <div className="payment-qr"><QRCodeSVG value={paymentIntents[item.id]} size={132} level="M" title="UPI payment QR code" /><small>Scan with your UPI app. Confirm the payment here after it completes.</small></div>}<button className="text-button danger-action" onClick={() => cancelSettlement(item.id)}>Cancel request</button></div>)}</section>
               <section className="panel activity-panel"><div className="panel-heading"><div><span className="card-kicker">LITTLE UPDATES</span><h2>Activity</h2></div></div>{activity.length === 0 ? <p className="settled-note">Group updates will show up here.</p> : activity.slice(0, 5).map((item) => <div className="activity-row" key={item.id}><span className="activity-dot" /><span><b>{item.action.replaceAll(".", " ")}</b><small>{new Date(item.created_at).toLocaleDateString()}</small></span></div>)}</section>
             </aside>
           </div>
@@ -270,11 +282,11 @@ function ProfileSettings({ token, user, onSaved, onError }) {
   async function submit(event) {
     event.preventDefault(); const form = new FormData(event.currentTarget);
     try {
-      const data = await request("/api/auth/me", { token, method: "PATCH", body: JSON.stringify({ upiId: form.get("upiId") || null }) });
+      const data = await request("/api/auth/me", { token, method: "PATCH", body: JSON.stringify({ name: form.get("name"), upiId: form.get("upiId") || null }) });
       onSaved(data.user);
     } catch (reason) { onError(reason.message); }
   }
-  return <details className="profile-settings"><summary>Your UPI details</summary><form onSubmit={submit}><input aria-label="UPI ID" name="upiId" defaultValue={user.upi_id || ""} placeholder="yourname@bank" maxLength="100" /><button type="submit">Save</button></form><small>Used to prepare payment links when you receive a settle-up.</small></details>;
+  return <details className="profile-settings"><summary>Profile and UPI details</summary><form onSubmit={submit}><label><span>DISPLAY NAME</span><input aria-label="Display name" name="name" defaultValue={user.name} maxLength="100" required /></label><label><span>UPI ID</span><input aria-label="UPI ID" name="upiId" defaultValue={user.upi_id || ""} placeholder="yourname@bank" maxLength="100" /></label><button type="submit">Save</button></form><small>Used to prepare payment links when you receive a settle-up.</small></details>;
 }
 
 function AuthScreen({ onSubmit, busy, error }) {

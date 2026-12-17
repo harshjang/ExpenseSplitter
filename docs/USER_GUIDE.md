@@ -1,0 +1,147 @@
+﻿# ExpenseSplitter user guide
+
+**Local application:** [http://localhost:5173](http://localhost:5173)  
+**API readiness:** [http://localhost:5173/api/health/ready](http://localhost:5173/api/health/ready)
+
+This guide describes the local development application. Its database contains synthetic QA accounts and transactions from browser walkthroughs. Do not use real payment details or expect this local data to represent production.
+
+## Start the application
+
+From PowerShell in `D:\Projects\ExpenseSplitter`:
+
+1. Start Docker Desktop and check whether the existing MySQL container is running:
+
+   ```powershell
+   docker ps --filter name=expense-splitter-db
+   ```
+
+2. If it is stopped, start the existing database service without removing its volume:
+
+   ```powershell
+   docker compose up -d db
+   ```
+
+   Never run `docker compose down -v` for this application; `-v` removes the database volume.
+
+3. Confirm `.env` exists locally. If the pinned local server key is missing, retrieve the public key directly from the running trusted container:
+
+   ```powershell
+   New-Item -ItemType Directory -Force backend/database/local | Out-Null
+   docker exec expense-splitter-db cat /var/lib/mysql/public_key.pem | Set-Content -Encoding ascii backend/database/local/server-public-key.pem
+   ```
+
+   Set the local `.env` entry `DB_SERVER_PUBLIC_KEY=backend/database/local/server-public-key.pem`. Keep `.env` and `backend/database/local/` out of commits. This pins the container's key; do not enable insecure key retrieval.
+4. Apply only unapplied migrations (applied versions are skipped):
+
+   ```powershell
+   npm run db:migrate
+   ```
+
+5. In one terminal, start the API:
+
+   ```powershell
+   npm start
+   ```
+
+6. In another terminal, start Vite:
+
+   ```powershell
+   npm run dev:web -- --host 127.0.0.1 --port 5173
+   ```
+
+7. Open [http://localhost:5173](http://localhost:5173). The readiness URL should report `"database":"connected"`. Vite forwards `/api` requests to the API on port 5000.
+
+If these ports are already in use, first open the URLs above and check readiness. Do not start duplicate servers or reset the database to fix a port conflict.
+
+## Register and sign in
+
+1. Open the app and choose **Create an account**.
+2. Enter your name, email and a password of at least 10 characters, then submit.
+3. Registration signs you in. To return later, sign in with the same email and password.
+4. **Sign out** discards the browser session token. On refresh, a valid session is restored; an expired or invalid token returns to sign in.
+
+The local auth service limits attempts to 10 per client IP in a 15-minute window. If you see “Too many authentication attempts,” wait for the window to expire. Repeated browser retries can consume this limit for other users behind the same local proxy.
+
+![Sign-in screen](screenshots/ux-login.png)
+
+## Create a group and add people
+
+1. While signed in, enter a group name under **New group**, such as “Hostel Room 204,” and optionally add a short description.
+2. Register each member first. A group admin can then use **Bring someone in** to add that member by their account email.
+3. Group members can see group expenses, balances, activity and settlements. A user outside a group receives no group data; the app requires a signed-in member for group routes.
+4. The creator is the group admin. Members can add expenses, but only the creator/admin can add members and only an expense creator or admin can edit/remove an expense.
+
+![Empty workspace](screenshots/ux-empty-workspace.png)
+
+![Group overview](screenshots/ux-group-overview.png)
+
+## Add an expense
+
+Complete **What was it?**, **Amount (INR)**, choose a split and submit **Add expense**. Amounts accept rupees and up to two decimal places; internally the app stores whole paise.
+
+- **Equal split:** choose **Equal split**. Remaining paise are assigned deterministically so the shares still add up exactly to the total.
+- **Exact amounts:** choose **Exact amounts**, then enter each participant’s share in rupees. The shares must add up to the expense amount.
+- **Percentages:** choose **Percentages**, then enter each participant’s share. Percentages must total exactly 100.00%; any paise rounding remainder is allocated deterministically.
+- **Quick template:** choose a template such as Groceries, Mess or Transport. It fills a suggested description; enter the amount and check the split before submitting.
+
+The person signed in when the expense is added is the payer. Expense history displays the description, payer, split and shares. Use **Edit** to correct an expense. **Remove** opens a confirmation dialog and removes the expense from balances while preserving its audit record.
+
+![Financial summary](screenshots/ux-financial-summary.png)
+
+## Read balances and Settle-Up
+
+Each member’s balance is net paid minus their share, plus/minus confirmed settlements:
+
+- A positive balance means that person should receive money.
+- A negative balance means that person owes money.
+- The group totals should net to zero.
+
+**Settle up** proposes payments from people who owe to people who should receive money. This is a deterministic greedy plan; it is not guaranteed to use the globally fewest transfers.
+
+For the tested scenario, before settlement the balances are Harsh +₹460.00, Aman +₹120.00, Rahul +₹30.00 and Priya −₹610.00. The plan includes Priya paying Harsh ₹460.00.
+
+## UPI and settlement walkthrough
+
+1. Open **Profile and UPI details**, update your display name and/or UPI ID, and choose **Save**. UPI IDs must use the `name@bank` form.
+2. The person who owes money chooses **Request settle-up** on the suggested payment. That creates a **pending request**; it does not initiate or record a real payment.
+3. If the recipient has not added a UPI ID, the app explains what is missing. Add it in profile details and retry **Show payment QR**.
+4. The payer can inspect the QR code or open the `upi://pay` deep link in a compatible payment app. Review the details in that app. The link is only a payment intent; this local guide and application do not initiate payments for you.
+5. After the real-world payment is completed outside the app, the recipient may choose **Confirm**. Confirmation changes the recorded balance. The payer can cancel a pending request before confirmation.
+
+Never mark a payment confirmed unless it was actually received. QA walkthroughs use synthetic records only and never execute a real payment.
+
+![Pending settlement](screenshots/ux-settlement-pending.png)
+
+![UPI QR preview](screenshots/ux-settlement-qr.png)
+
+## Profile, activity and navigation
+
+- **Profile and UPI details:** edit the display name and UPI ID. Leave the UPI ID blank to clear it.
+- **Activity:** the activity panel shows recent group events, including expense and settlement changes.
+- **Navigation:** use the group list in the sidebar to switch groups. The top bar identifies the active group. Sign out is in the sidebar footer.
+- On narrower screens, the layout reflows; the amount field requests a decimal keyboard on compatible mobile browsers.
+
+![Mobile dashboard](screenshots/ux-mobile-dashboard.png)
+
+## Troubleshooting and FAQ
+
+**The page opens, but registration/login returns an error.** Check [readiness](http://localhost:5173/api/health/ready). If MySQL is disconnected, verify Docker Desktop and port 3307, then start the existing `db` service. The backend needs the trusted local MySQL public key configured in `.env`; do not enable `allowPublicKeyRetrieval` to bypass key verification.
+
+**Readiness is healthy but the group request is unauthorized.** Sign in again. Group routes require a valid bearer token and active group membership.
+
+**I cannot add someone by email.** The person needs an account first; use the exact registered email. Only group admins can add members.
+
+**Exact split is rejected.** Check that every share is a nonnegative amount and that the sum equals the total to the paisa.
+
+**Percentage split is rejected.** Check that all shares total exactly 100.00%.
+
+**The expense button says “Saving…” or settlement says “Sending…”.** Wait for the request to finish. The buttons disable during a save to prevent accidental duplicate financial records.
+
+**The UPI QR is unavailable.** The receiving member must add a valid UPI ID. The pending request can still be cancelled.
+
+**Can I recover a forgotten password?** Password recovery is not currently available. There is no password-reset email or recovery flow in this local app.
+
+**Where are receipts, invitations, reminders or monthly reports?** These are not implemented today; see the prioritized proposals in [the UX audit](UX_AUDIT.md).
+
+![Profile details](screenshots/ux-profile-details.png)
+

@@ -20,3 +20,6 @@
 @media(max-width:1050px){.expense-form{grid-template-columns:minmax(0,1fr) 110px minmax(100px,.7fr)}}
 @media(max-width:800px){.expense-form{grid-template-columns:minmax(0,1fr) 110px}.expense-form>.field:nth-of-type(3),.expense-form>.field:nth-of-type(4){grid-column:span 1}.expense-form>.expense-submit{grid-column:1/-1}}
 @media(max-width:540px){.expense-form{grid-template-columns:minmax(0,1fr) 105px}.expense-form>.field:nth-of-type(3),.expense-form>.field:nth-of-type(4){grid-column:1/-1}.participant-splits{grid-template-columns:1fr}.expense-row{grid-template-columns:30px minmax(0,1fr) auto}.expense-actions{grid-column:2/-1}}
+.session-loading{min-height:100vh;display:grid;place-items:center;background:#f4f5f0;color:#496453;font-size:14px}.session-loading p{border:1px solid #e1e8dd;border-radius:12px;background:#fff;padding:18px 24px;box-shadow:0 8px 30px #17282012}
+.profile-settings form{display:grid;grid-template-columns:1fr auto;gap:6px;margin-top:8px}.profile-settings form label{display:grid;grid-column:1/-1;gap:4px;min-width:0}.profile-settings form label span{font:500 9px var(--mono);color:#879188;letter-spacing:.6px}.profile-settings input{width:100%;min-width:0}
+.profile-settings form label span{color:#59675d}

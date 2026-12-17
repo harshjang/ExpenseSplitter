@@ -18,6 +18,6 @@ export default defineConfig({
   ],
   webServer: [
     { command: "node backend/src/server.js", url: `http://127.0.0.1:${apiPort}/api/health`, env: { PORT: apiPort }, timeout: 30_000, reuseExistingServer: false, stdout: "pipe", stderr: "pipe" },
-    { command: `npm run dev:web -- --host 127.0.0.1 --port ${webPort} --strictPort`, url: `http://127.0.0.1:${webPort}`, timeout: 30_000, reuseExistingServer: false },
+    { command: `npm run dev:web -- --host 127.0.0.1 --port ${webPort} --strictPort --bypass-lock`, url: `http://127.0.0.1:${webPort}`, timeout: 30_000, reuseExistingServer: false },
   ],
 });

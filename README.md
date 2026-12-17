@@ -40,7 +40,7 @@ See [API](docs/API.md), [testing](docs/TESTING.md), and [deployment](docs/DEPLOY
 
 ## Financial and payment rules
 
-Amounts are stored as integer paise; split shares must equal the expense total. Deterministic rounding, balance, and settle-up rules are specified in [requirements](docs/REQUIREMENTS.md). Settlement requests can produce a UPI payment URI; QR rendering and external payment verification are not implemented. Receiver confirmation remains manual; opening a UPI application is not evidence of payment.
+Amounts are stored as integer paise; split shares must equal the expense total. Deterministic rounding, balance, and settle-up rules are specified in [requirements](docs/REQUIREMENTS.md). Settlement requests can produce a UPI payment URI and an on-device QR code. Receiver confirmation remains manual; opening a UPI application is not evidence of payment.
 
 ## Status
 

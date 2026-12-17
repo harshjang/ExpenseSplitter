@@ -1,22 +1,22 @@
-﻿# Development plan
+# Development plan and milestone status
 
-1. Backend foundation: environment validation, pool, migration safety, API errors, health/readiness, shutdown. (in progress)
-2. Authentication and profiles.
-3. Groups and memberships.
-4. Pure integer-paise split engine.
-5. Transactional expense management.
-6. Balances and summaries.
-7. Debt simplification.
-8. Settlement lifecycle.
-9. UPI intents and QR.
-10. Hostel expense templates.
-11. Activity trail.
-12. React/Vite architecture and screens.
-13. End-to-end integration and responsive polish.
-14. Comprehensive test coverage.
-15. Security/reliability review.
-16. Performance/accessibility polish.
-17. Deployment readiness.
-18. Final docs and demo materials.
+1. Backend foundation, config, migration safety, health and error shape — complete; migration 001 verified on isolated MySQL.
+2. Authentication and profiles — complete; auth integration verified.
+3. Groups and membership — complete; membership authorization verified.
+4. Integer-paise split engine — complete; equal, exact and percentage verified.
+5. Transactional expense management — complete; edit and soft deletion included.
+6. Balances and summaries — complete; zero-sum and settlement effects verified.
+7. Debt simplification — complete; deterministic unit and integration checks.
+8. Settlement lifecycle — complete; pending, confirm, cancel and concurrency checks.
+9. UPI intents and QR — complete; local QR verified; no payment execution.
+10. Expense templates — complete; backend and UI verified.
+11. Activity trail — complete; transactional history and feed verified.
+12. React/Vite application — complete; core workflows rendered and exercised.
+13. Responsive integration — complete for tested phone/tablet/desktop sizes and all three browser engines.
+14. Test coverage — complete for repository-level unit, isolated DB, and browser flows; test commands/results documented.
+15. Security/reliability review — implemented and reviewed; zero dependency advisories. Production TLS configuration enforced. Independent security assessment not performed.
+16. Accessibility/performance polish — responsive, semantic labels, focus states and reduced motion implemented; screen-reader/contrast audit remains.
+17. Deployment readiness — build/env/migration/backup/rollback guide prepared; production image, TLS handshake and deployment remain.
+18. Final docs and demo — walkthrough, architecture/API/test/deployment docs, evidence checklist/report and actual screenshot prepared.
 
-Proceed in order while continuing independent work when an infrastructure blocker exists. See `PROGRESS.md` for the next concrete action.
+See `PROGRESS.md` and `REQUIREMENTS-CHECKLIST.md` for evidence and release limits.

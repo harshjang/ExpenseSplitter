@@ -1,3 +1,5 @@
+import { assertProductionSecurity } from "./production-security.js";
+
 const integer = (value, fallback, name, min, max) => {
   const parsed = Number(value ?? fallback);
   if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
@@ -20,6 +22,9 @@ if (!["development", "test", "production"].includes(nodeEnv)) {
   throw new Error("NODE_ENV must be development, test, or production");
 }
 
+const authRateLimit = integer(process.env.AUTH_RATE_LIMIT, 10, "AUTH_RATE_LIMIT", 1, 100);
+assertProductionSecurity({ nodeEnv, dbSslCa: process.env.DB_SSL_CA, authRateLimit });
+
 export const env = Object.freeze({
   nodeEnv,
   port: integer(process.env.PORT, 5000, "PORT", 1, 65535),
@@ -28,6 +33,8 @@ export const env = Object.freeze({
   dbName: required("DB_NAME"),
   dbUser: required("DB_USER"),
   dbPassword: required("DB_PASSWORD"),
+  dbSslCa: process.env.DB_SSL_CA?.trim() || "",
+  authRateLimit,
   jwtSecret,
   corsOrigin: process.env.CORS_ORIGIN || "http://localhost:5173",
   shutdownTimeoutMs: integer(process.env.SHUTDOWN_TIMEOUT_MS, 10000, "SHUTDOWN_TIMEOUT_MS", 1000, 60000),

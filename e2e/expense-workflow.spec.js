@@ -1,0 +1,122 @@
+import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+
+const password = "synthetic-e2e-password-42";
+
+test("complete shared-expense and settlement journey", async ({ page, request, browserName }, testInfo) => {
+  page.on("requestfailed", (req) => console.log(`REQUEST FAILED ${req.method()} ${req.url()} ${req.failure()?.errorText}`));
+  const stamp = randomUUID();
+  const owner = { name: "Demo Owner", email: `owner-${stamp}@example.test`, password };
+  const member = { name: "Demo Member", email: `member-${stamp}@example.test`, password };
+  const outsider = { name: "Demo Outsider", email: `outsider-${stamp}@example.test`, password };
+  const memberRegistration = await request.post("http://127.0.0.1:5000/api/auth/register", { data: member });
+  expect(memberRegistration.status()).toBe(201);
+  const outsiderRegistration = await request.post("http://127.0.0.1:5000/api/auth/register", { data: outsider });
+  expect(outsiderRegistration.status()).toBe(201);
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await page.getByLabel("YOUR NAME").fill(owner.name);
+  await page.getByLabel("EMAIL ADDRESS").fill(owner.email);
+  await page.getByLabel("PASSWORD").fill(owner.password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Good together. Clear on money." })).toBeVisible();
+
+  await page.getByPlaceholder("e.g. Block C flatmates").fill(`Demo ${stamp.slice(0, 6)}`);
+  await page.getByRole("button", { name: /Create group/ }).click();
+  await expect(page.getByRole("heading", { name: /Demo/ })).toBeVisible();
+  const groupName = await page.locator(".heading-row h1").innerText();
+  await page.getByPlaceholder("their@email.com").fill(member.email);
+  await page.getByRole("button", { name: "Add member" }).click();
+  await expect(page.getByText(member.email)).toBeVisible();
+
+  await page.locator(".profile-settings summary").click();
+  await page.getByLabel("UPI ID").fill(`receiver${stamp.slice(0, 8)}@bank`);
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+
+  const description = page.getByRole("textbox", { name: "WHAT WAS IT?" });
+  const amount = page.locator('input[name="amount"]');
+  await description.fill("Equal demo meal"); await amount.fill("101.01");
+  await page.getByRole("button", { name: "Add expense" }).click();
+  await expect(page.getByText("Equal demo meal")).toBeVisible();
+
+  await page.locator('select[name="splitType"]').selectOption("exact");
+  await description.fill("Exact demo bill"); await amount.fill("100.00");
+  await page.getByLabel("Demo Owner share amount in rupees").fill("60.00");
+  await page.getByLabel("Demo Member share amount in rupees").fill("40.00");
+  await page.getByRole("button", { name: "Add expense" }).click();
+  await expect(page.getByText("Exact demo bill")).toBeVisible();
+
+  await page.locator('select[name="splitType"]').selectOption("percentage");
+  await description.fill("Percent demo bill"); await amount.fill("99.99");
+  await page.getByLabel("Demo Owner share percentage").fill("25.00");
+  await page.getByLabel("Demo Member share percentage").fill("75.00");
+  await page.getByRole("button", { name: "Add expense" }).click();
+  await expect(page.getByText("Percent demo bill")).toBeVisible();
+
+  await page.locator('select[aria-label="Expense template"]').selectOption({ label: "Groceries" });
+  await amount.fill("80.00");
+  await page.getByRole("button", { name: "Add expense" }).click();
+  await expect(page.getByText("Shared groceries").first()).toBeVisible();
+
+  const exactRow = page.locator(".expense-row").filter({ hasText: "Exact demo bill" });
+  await exactRow.getByRole("button", { name: "Edit" }).click();
+  await amount.fill("120.00");
+  await page.getByLabel("Demo Owner share amount in rupees").fill("72.00");
+  await page.getByLabel("Demo Member share amount in rupees").fill("48.00");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.locator(".expense-row").filter({ hasText: "120.00" })).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator(".expense-row").filter({ hasText: "Shared groceries" }).getByRole("button", { name: "Remove" }).click();
+  await expect(page.locator(".expense-row").filter({ hasText: "Groceries" })).toHaveCount(0);
+
+  await expect(page.getByText("Settle up", { exact: true })).toBeVisible();
+  await mkdir("docs/screenshots", { recursive: true });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  if (browserName === "chromium") await page.screenshot({ path: "docs/screenshots/demo-dashboard.png", fullPage: true });
+  for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 1000 }]) {
+    await page.setViewportSize(viewport);
+    await expect(page.locator("body")).toHaveJSProperty("scrollWidth", await page.evaluate(() => document.documentElement.clientWidth));
+  }
+
+  await page.getByRole("button", { name: "Sign out" }).last().click();
+  await page.getByLabel("EMAIL ADDRESS").fill(member.email);
+  await page.getByLabel("PASSWORD").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Exact demo bill")).toBeVisible();
+  const requestButton = page.getByRole("button", { name: "Request settle-up" }).first();
+  await expect(requestButton).toBeVisible();
+  await requestButton.click();
+  await expect(page.getByText(/requested/)).toBeVisible();
+  await page.getByRole("button", { name: "Show payment QR" }).click();
+  await expect(page.getByRole("img", { name: "UPI payment QR code" })).toBeVisible();
+  await expect(page.getByText("Confirm the payment here after it completes.")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel request" }).click();
+  await expect(page.getByText("Settlement request cancelled.")).toBeVisible();
+  await page.getByRole("button", { name: "Request settle-up" }).click();
+  await expect(page.getByText(/requested/)).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).last().click();
+  await page.getByLabel("EMAIL ADDRESS").fill(owner.email);
+  await page.getByLabel("PASSWORD").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("button", { name: "Confirm", exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm", exact: false }).click();
+  await expect(page.getByText("Payment confirmed.")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).last().click();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  expect(groupName).toContain("Demo");
+  expect(testInfo.project.name).toBe(browserName);
+});
+
+test("authentication screen renders without horizontal overflow at phone, tablet, and desktop widths", async ({ page }) => {
+  await page.goto("/");
+  for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 1000 }]) {
+    await page.setViewportSize(viewport);
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    const dimensions = await page.evaluate(() => ({ body: document.body.scrollWidth, viewport: document.documentElement.clientWidth }));
+    expect(dimensions.body).toBeLessThanOrEqual(dimensions.viewport);
+  }
+});

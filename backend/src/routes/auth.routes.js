@@ -3,9 +3,10 @@ import { rateLimit } from "express-rate-limit";
 import pool from "../config/database.js";
 import { register, login } from "../services/auth.service.js";
 import { requireAuth } from "../middleware/auth.js";
+import { env } from "../config/env.js";
 
 const router = Router();
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false, message: { success: false, error: { code: "RATE_LIMITED", message: "Too many authentication attempts. Try again later." } } });
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.authRateLimit, standardHeaders: "draft-8", legacyHeaders: false, message: { success: false, error: { code: "RATE_LIMITED", message: "Too many authentication attempts. Try again later." } } });
 
 router.post("/register", authLimiter, async (req, res) => {
   const result = await register(req.body);

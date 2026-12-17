@@ -1,9 +1,17 @@
-﻿# Deployment
+# Deployment readiness
 
-Deployment is not configured or performed. The current API can be started with `npm start` after setting the variables listed in `.env.example` and applying migrations using `npm run db:migrate`.
+External deployment is not configured or authorized. The current repo produces the frontend bundle with `npm run build:web` and starts the API with `npm start`; it does not include a production API image, reverse-proxy image, or deployed service.
 
-Set `JWT_SECRET` to at least 32 random bytes using the hosting provider's secret manager. Never use the placeholder from `.env.example` in a deployed environment. Configure `DB_*` with a dedicated least-privilege MySQL account, distinct from test credentials. UPI intents are user initiated; settlement confirmation is a member action and is not verified against a bank or payment provider.
+## Required production configuration
 
-For production, use a managed MySQL 8.4 service with encrypted transport, a least-privilege DB account, a strong secret stored outside source control, restrictive `CORS_ORIGIN`, TLS termination, and process supervision. Run migrations as a controlled release step. Configure health probes against `/api/health` and `/api/health/ready` respectively. Back up the database and test recovery before relying on production data.
+Set `NODE_ENV=production`, `PORT`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL_CA`, `JWT_SECRET` (at least 32 random bytes), and restrictive `CORS_ORIGIN` in a secret manager/runtime config. The API refuses production startup without `DB_SSL_CA`; MySQL CA verification is enabled and cannot be disabled in that mode. Use a dedicated least-privilege database account, never the local Compose root account. Keep MySQL private to the application network and bind any developer-only host port to loopback. Terminate public HTTPS at a maintained reverse proxy or hosting ingress and forward requests only on a private network.
 
-No external service, deployment, or real payment flow has been configured or tested.
+## Build, migrate, and release
+
+1. Build from a reviewed commit with the supported Node version: `npm ci`, `npm run check`, `npm test`, `npm run build:web`, `npm audit`. Run the isolated integration/browser workflow before packaging.
+2. Back up the production database and verify that the backup is readable before migrations. Example: `mysqldump --single-transaction --routines --triggers DB_NAME > pre-release.sql`; store it encrypted with restricted access.
+3. Apply pending numbered migrations once as a controlled release step using production DB TLS and a migration-capable account. Inspect the schema and migration ledger after errors; MySQL DDL may partially commit.
+4. Deploy API and frontend artifacts behind HTTPS, configure health probes for `/api/health` and `/api/health/ready`, then verify registration/login and a synthetic group/expense.
+5. For rollback, restore a verified backup only through an approved recovery plan. Prefer a new forward migration for code rollback compatibility; never reset or delete a live data volume.
+
+Keep backups encrypted, restrict access, set retention, and test restore procedures in a separate environment. Do not expose credentials in logs, image layers, Compose files, or source control. UPI links and QR codes are intents only; the product never receives bank confirmation.

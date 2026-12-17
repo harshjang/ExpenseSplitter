@@ -20,6 +20,7 @@ All JSON errors use `{ "success": false, "error": { "code": "...", "message": ".
 | POST | `/api/groups/:groupId/members` | Admin adds an existing user by email |
 | GET | `/api/groups/:groupId/expenses` | List active group expenses |
 | POST | `/api/groups/:groupId/expenses` | Create an expense and its splits atomically |
+| PATCH | `/api/groups/:groupId/expenses/:expenseId` | Replace expense details and splits atomically as creator/admin |
 | GET | `/api/groups/:groupId/expense-templates` | List available hostel expense templates |
 | GET | `/api/groups/:groupId/activity` | Read the latest group activity (limit 1–100) |
 | DELETE | `/api/groups/:groupId/expenses/:expenseId` | Soft-delete as creator or group admin |
@@ -35,7 +36,7 @@ Registration and login accept JSON fields `name`, `email`, and `password` as app
 
 Group routes require a bearer token. Group creation accepts `name` and optional `description`. Adding a member accepts an existing account's `email`; only group admins can add members. A non-member receives the same `GROUP_NOT_FOUND` response as an unknown group to avoid disclosing group existence. Split calculations use integer paise; percentage weights use integer basis points totaling 10000.
 
-Expense creation accepts `description`, `amountPaise` (integer or decimal integer string), `splitType` (`equal`, `exact`, or `percentage`), `participants` (`[{userId, weight}]` for exact paise or basis points), and optional `paidBy`. The payer and every participant must belong to the group. All expense and split rows are written in one transaction. Removal sets `deleted_at`; it never deletes financial rows. Balance summaries return integer paise as strings.
+Expense creation and editing accept `description`, `amountPaise` (integer or decimal integer string), `splitType` (`equal`, `exact`, or `percentage`), `participants` (`[{userId, weight}]` for exact paise or basis points), and optional `paidBy`. The payer and every participant must belong to the group. Expense and split rows are written in one transaction. Editing replaces all split rows atomically and records before/after data in activity history. Removal sets `deleted_at`; it never deletes financial rows. Balance summaries return integer paise as strings.
 
 Expense creation may also include a `templateKey` from the group-authorized template catalog; its default description is used when `description` is omitted.
 

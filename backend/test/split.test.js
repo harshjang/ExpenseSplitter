@@ -22,6 +22,15 @@ test("percentage splits use basis points and largest remainder without floating 
   assert.throws(() => calculateShares({ amountPaise: 100, splitType: "percentage", participants: [{ userId: 1, weight: 100 }] }), { code: "INVALID_SPLIT" });
 });
 
+test("exact and percentage splits allow zero-share participants", () => {
+  assert.deepEqual(calculateShares({ amountPaise: 100, splitType: "exact", participants: [{ userId: 1, weight: 100 }, { userId: 2, weight: 0 }] }), [
+    { userId: "1", sharePaise: "100" }, { userId: "2", sharePaise: "0" },
+  ]);
+  assert.deepEqual(calculateShares({ amountPaise: 100, splitType: "percentage", participants: [{ userId: 1, weight: 10000 }, { userId: 2, weight: 0 }] }), [
+    { userId: "1", sharePaise: "100" }, { userId: "2", sharePaise: "0" },
+  ]);
+});
+
 test("split inputs reject duplicate participants and invalid amounts", () => {
   assert.throws(() => calculateShares({ amountPaise: 0, splitType: "equal", participants: [{ userId: 1 }] }), { code: "INVALID_SPLIT" });
   assert.throws(() => calculateShares({ amountPaise: 20, splitType: "equal", participants: [{ userId: 1 }, { userId: 1 }] }), { code: "INVALID_SPLIT" });

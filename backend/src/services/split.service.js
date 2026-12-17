@@ -7,6 +7,13 @@ function positiveInteger(value, label) {
   return BigInt(value);
 }
 
+function nonnegativeInteger(value, label) {
+  if (!(Number.isSafeInteger(value) && value >= 0) && !(typeof value === "string" && /^(0|[1-9]\d*)$/.test(value))) {
+    throw Object.assign(new Error(`${label} must be a nonnegative integer`), { code: "INVALID_SPLIT" });
+  }
+  return BigInt(value);
+}
+
 function orderedParticipants(participants) {
   if (!Array.isArray(participants) || participants.length < 1 || participants.length > 100) {
     throw Object.assign(new Error("A split must include 1 to 100 participants"), { code: "INVALID_SPLIT" });
@@ -33,12 +40,12 @@ export function calculateShares({ amountPaise, splitType, participants }) {
       return { userId: userId.toString(), sharePaise: sharePaise.toString() };
     });
   } else if (splitType === "exact") {
-    shares = people.map(({ userId, weight }) => ({ userId: userId.toString(), sharePaise: positiveInteger(weight, "sharePaise").toString() }));
+    shares = people.map(({ userId, weight }) => ({ userId: userId.toString(), sharePaise: nonnegativeInteger(weight, "sharePaise").toString() }));
     if (shares.reduce((sum, { sharePaise }) => sum + BigInt(sharePaise), 0n) !== amount) {
       throw Object.assign(new Error("Exact shares must sum to amountPaise"), { code: "INVALID_SPLIT" });
     }
   } else if (splitType === "percentage") {
-    const weights = people.map(({ weight }) => positiveInteger(weight, "percentageBasisPoints"));
+    const weights = people.map(({ weight }) => nonnegativeInteger(weight, "percentageBasisPoints"));
     if (weights.reduce((sum, value) => sum + value, 0n) !== 10000n) {
       throw Object.assign(new Error("Percentage shares must sum to 10000 basis points"), { code: "INVALID_SPLIT" });
     }

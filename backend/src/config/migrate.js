@@ -1,4 +1,4 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import mysql from "mysql2/promise";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -7,6 +7,11 @@ import { env } from "./env.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const migrationsDirectory = path.resolve(here, "../../database/migrations");
+const serverPublicKey = process.env.DB_SERVER_PUBLIC_KEY
+  ? await readFile(process.env.DB_SERVER_PUBLIC_KEY)
+  : undefined;
+const ssl = env.dbSslCa ? { ca: await readFile(env.dbSslCa), rejectUnauthorized: true } : undefined;
+if (serverPublicKey && ssl) throw new Error("Configure either MySQL TLS CA verification or a server public key, not both");
 const connection = await mysql.createConnection({
   host: env.dbHost,
   port: env.dbPort,
@@ -14,6 +19,8 @@ const connection = await mysql.createConnection({
   user: env.dbUser,
   password: env.dbPassword,
   multipleStatements: true,
+  ...(serverPublicKey ? { serverPublicKey } : {}),
+  ...(ssl ? { ssl } : {}),
 });
 
 try {
@@ -33,7 +40,8 @@ try {
 
     console.log(`Applying migration ${version}`);
     try {
-      await connection.query(await readFile(path.join(migrationsDirectory, file), "utf8"));
+      const sql = (await readFile(path.join(migrationsDirectory, file), "utf8")).replace(/^\uFEFF/, "");
+      await connection.query(sql);
       await connection.execute("INSERT INTO schema_migrations (version) VALUES (?)", [version]);
       console.log(`Applied migration ${version}`);
     } catch (error) {

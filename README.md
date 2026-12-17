@@ -1,6 +1,6 @@
 ﻿# ExpenseSplitter
 
-A hostel-oriented shared expense application for roommates, students, trips, mess groups and college clubs. The API now supports authentication, profiles, groups, member management, integer-paise expense splits, balances, debt plans, settlement requests and group activity. The React/Vite frontend is not installed yet.
+A hostel-oriented shared expense application for roommates, students, trips, mess groups and college clubs. The API now supports authentication, profiles, groups, member management, integer-paise expense splits, balances, debt plans, settlement requests and group activity. The React/Vite frontend provides registration, group/member management, all three split modes, expense editing/removal, balances, settle-up, local UPI QR display, templates and activity history.
 
 ## Stack
 
@@ -36,7 +36,7 @@ Docker Compose publishes MySQL on host port 3307. Backend settings and defaults 
 - `npm run dev:web` — Vite development server
 - `npm run build:web` — production frontend build
 
-See [API](docs/API.md), [testing](docs/TESTING.md), and [deployment](docs/DEPLOYMENT.md).
+See [API](docs/API.md), [testing](docs/TESTING.md), [deployment](docs/DEPLOYMENT.md), and the [synthetic demo walkthrough](docs/DEMO.md).
 
 ## Financial and payment rules
 
@@ -44,4 +44,4 @@ Amounts are stored as integer paise; split shares must equal the expense total. 
 
 ## Status
 
-This project is under active development. Implemented features and verified test results are tracked in [progress](docs/PROGRESS.md). No deployment, real payment, user study or demo recording is claimed.
+This project is under active development. Implemented features and verified test results are tracked in [progress](docs/PROGRESS.md). No deployment, real payment, user study or production readiness is claimed. Cross-browser UI and API integration checks run against disposable synthetic accounts and an ephemeral MySQL test database.

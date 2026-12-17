@@ -5,15 +5,40 @@ import "./styles.css";
 
 const money = (paise) => {
   const value = BigInt(paise || 0);
-  const rupees = value / 100n;
-  const cents = String(value % 100n).padStart(2, "0");
-  return `\u20B9${rupees.toLocaleString("en-IN")}.${cents}`;
+  const negative = value < 0n;
+  const absolute = negative ? -value : value;
+  const rupees = absolute / 100n;
+  const cents = String(absolute % 100n).padStart(2, "0");
+  return `${negative ? "-" : ""}\u20B9${rupees.toLocaleString("en-IN")}.${cents}`;
 };
 
 function parseRupees(value) {
   const match = /^(0|[1-9]\d*)(?:\.(\d{1,2}))?$/.exec(value.trim());
   if (!match) throw new Error("Enter an amount with up to two decimal places.");
   return (BigInt(match[1]) * 100n + BigInt((match[2] || "").padEnd(2, "0") || "0")).toString();
+}
+
+function parsePercent(value) {
+  const match = /^(0|[1-9]\d?|100)(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if (!match || Number(match[1]) > 100 || (Number(match[1]) === 100 && Number(match[2] || 0) !== 0)) throw new Error("Percentages must be between 0 and 100 with up to two decimal places.");
+  return (BigInt(match[1]) * 100n + BigInt((match[2] || "").padEnd(2, "0") || "0")).toString();
+}
+
+function paiseToRupees(value) {
+  const amount = BigInt(value || 0);
+  return `${amount / 100n}.${String(amount % 100n).padStart(2, "0")}`;
+}
+
+function basisPointsForSplits(splits, amountPaise) {
+  const total = BigInt(amountPaise);
+  const shares = splits.map((split) => {
+    const numerator = BigInt(split.sharePaise) * 10000n;
+    return { userId: split.userId, weight: numerator / total, remainder: numerator % total };
+  });
+  let remainder = 10000n - shares.reduce((sum, item) => sum + item.weight, 0n);
+  const priority = [...shares].sort((a, b) => a.remainder > b.remainder ? -1 : a.remainder < b.remainder ? 1 : BigInt(a.userId) < BigInt(b.userId) ? -1 : 1);
+  for (let index = 0; remainder > 0n; index++, remainder--) priority[index].weight++;
+  return Object.fromEntries(shares.map(({ userId, weight }) => [userId, String(weight)]));
 }
 
 async function request(path, { token, ...options } = {}) {
@@ -38,6 +63,13 @@ function App() {
   const [settlements, setSettlements] = useState([]);
   const [paymentIntents, setPaymentIntents] = useState({});
   const [activity, setActivity] = useState([]);
+  const [templates, setTemplates] = useState([]);
+  const [editingExpense, setEditingExpense] = useState(null);
+  const [splitType, setSplitType] = useState("equal");
+  const [expenseDescription, setExpenseDescription] = useState("");
+  const [expenseAmount, setExpenseAmount] = useState("");
+  const [templateKey, setTemplateKey] = useState("");
+  const [participantWeights, setParticipantWeights] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -68,16 +100,16 @@ function App() {
   }, [token]);
 
   useEffect(() => {
-    if (!token || !activeId) { setMembers([]); setExpenses([]); setBalances([]); setPayments([]); setSettlements([]); setActivity([]); return; }
+    if (!token || !activeId) { setMembers([]); setExpenses([]); setBalances([]); setPayments([]); setSettlements([]); setActivity([]); setTemplates([]); return; }
     let live = true;
     const root = `/api/groups/${activeId}`;
     Promise.all([
       request(`${root}/members`, { token }), request(`${root}/expenses`, { token }),
       request(`${root}/expenses/balances`, { token }), request(`${root}/expenses/debt-plan`, { token }),
-      request(`${root}/settlements`, { token }), request(`${root}/activity?limit=8`, { token }),
-    ]).then(([m, e, b, d, s, a]) => {
+      request(`${root}/settlements`, { token }), request(`${root}/activity?limit=8`, { token }), request(`${root}/expense-templates`, { token }),
+    ]).then(([m, e, b, d, s, a, templatesResult]) => {
       if (!live) return;
-      setMembers(m.members); setExpenses(e.expenses); setBalances(b.balances); setPayments(d.payments); setSettlements(s.settlements); setActivity(a.activity);
+      setMembers(m.members); setExpenses(e.expenses); setBalances(b.balances); setPayments(d.payments); setSettlements(s.settlements); setActivity(a.activity); setTemplates(templatesResult.templates);
     }).catch((reason) => { if (live) setError(reason.message); });
     return () => { live = false; };
   }, [token, activeId]);
@@ -85,12 +117,12 @@ function App() {
   async function refresh() {
     await loadGroups();
     const root = `/api/groups/${activeId}`;
-    const [m, e, b, d, s, a] = await Promise.all([
+    const [m, e, b, d, s, a, templatesResult] = await Promise.all([
       request(`${root}/members`, { token }), request(`${root}/expenses`, { token }),
       request(`${root}/expenses/balances`, { token }), request(`${root}/expenses/debt-plan`, { token }),
-      request(`${root}/settlements`, { token }), request(`${root}/activity?limit=8`, { token }),
+      request(`${root}/settlements`, { token }), request(`${root}/activity?limit=8`, { token }), request(`${root}/expense-templates`, { token }),
     ]);
-    setMembers(m.members); setExpenses(e.expenses); setBalances(b.balances); setPayments(d.payments); setSettlements(s.settlements); setActivity(a.activity);
+    setMembers(m.members); setExpenses(e.expenses); setBalances(b.balances); setPayments(d.payments); setSettlements(s.settlements); setActivity(a.activity); setTemplates(templatesResult.templates);
   }
 
   async function authenticate(payload, mode) {
@@ -113,12 +145,33 @@ function App() {
   }
 
   async function addExpense(event) {
-    event.preventDefault(); const formElement = event.currentTarget; const form = new FormData(formElement);
+    event.preventDefault();
     try {
-      const amountPaise = parseRupees(form.get("amount"));
-      await request(`/api/groups/${activeId}/expenses`, { token, method: "POST", body: JSON.stringify({ description: form.get("description"), amountPaise, splitType: "equal", participants: members.map(({ id }) => ({ userId: id })) }) });
-      formElement.reset(); setNotice("Expense added and split evenly."); await refresh();
+      const amountPaise = parseRupees(expenseAmount);
+      const participants = members.map(({ id }) => ({ userId: id, ...(splitType === "exact" ? { weight: parseRupees(participantWeights[id] || "0") } : splitType === "percentage" ? { weight: parsePercent(participantWeights[id] || "0") } : {}) }));
+      const body = { description: expenseDescription, amountPaise, splitType, participants, ...(templateKey ? { templateKey } : {}) };
+      await request(`/api/groups/${activeId}/expenses${editingExpense ? `/${editingExpense.id}` : ""}`, { token, method: editingExpense ? "PATCH" : "POST", body: JSON.stringify(body) });
+      clearExpenseForm(); setNotice(editingExpense ? "Expense updated." : `Expense added${splitType === "equal" ? " and split evenly" : ""}.`); await refresh();
     } catch (reason) { setError(reason.message); }
+  }
+
+  function clearExpenseForm() {
+    setEditingExpense(null); setSplitType("equal"); setExpenseDescription(""); setExpenseAmount(""); setTemplateKey(""); setParticipantWeights({});
+  }
+
+  function beginEdit(expense) {
+    setEditingExpense(expense); setSplitType(expense.split_type); setExpenseDescription(expense.description); setExpenseAmount(paiseToRupees(expense.amount_paise)); setTemplateKey(expense.template_key || "");
+    setParticipantWeights(expense.split_type === "exact"
+      ? Object.fromEntries(expense.splits.map(({ userId, sharePaise }) => [userId, paiseToRupees(sharePaise)]))
+      : expense.split_type === "percentage" ? Object.fromEntries(Object.entries(basisPointsForSplits(expense.splits, expense.amount_paise)).map(([userId, weight]) => {
+        const value = BigInt(weight); return [userId, `${value / 100n}.${String(value % 100n).padStart(2, "0")}`];
+      })) : {});
+  }
+
+  async function deleteExpense(expense) {
+    if (!window.confirm(`Remove “${expense.description}” from group balances?`)) return;
+    try { await request(`/api/groups/${activeId}/expenses/${expense.id}`, { token, method: "DELETE" }); setNotice("Expense removed from balances."); await refresh(); }
+    catch (reason) { setError(reason.message); }
   }
 
   async function createSettlement(payment) {
@@ -130,6 +183,11 @@ function App() {
 
   async function confirmSettlement(id) {
     try { await request(`/api/groups/${activeId}/settlements/${id}/confirm`, { token, method: "PATCH" }); setNotice("Payment confirmed."); await refresh(); }
+    catch (reason) { setError(reason.message); }
+  }
+
+  async function cancelSettlement(id) {
+    try { await request(`/api/groups/${activeId}/settlements/${id}/cancel`, { token, method: "PATCH" }); setNotice("Settlement request cancelled."); await refresh(); }
     catch (reason) { setError(reason.message); }
   }
 
@@ -175,12 +233,20 @@ function App() {
 
           <div className="content-grid">
             <section className="panel expense-panel"><div className="panel-heading"><div><span className="card-kicker">THE SHARED TAB</span><h2>Recent expenses</h2></div><span className="count-pill">{expenses.length}</span></div>
-              <form className="expense-form" onSubmit={addExpense}><label className="field"><span>WHAT WAS IT?</span><input name="description" placeholder="Groceries, chai, Wi-Fi…" maxLength="255" required /></label><label className="field amount-field"><span>AMOUNT</span><div className="amount-input"><span>₹</span><input name="amount" placeholder="0.00" inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required /></div></label><button className="button button-primary" type="submit">Add expense <span>↗</span></button></form>
-              <div className="expense-list">{expenses.length === 0 ? <div className="empty-state"><div className="empty-icon">↗</div><b>Nothing on the tab yet.</b><span>Add your first shared expense above.</span></div> : expenses.slice(0, 8).map((expense) => <article className="expense-row" key={expense.id}><div className="expense-icon">{expense.description.slice(0, 1).toUpperCase()}</div><div className="expense-description"><b>{expense.description}</b><small>Paid by {members.find((member) => member.id === expense.paid_by)?.name || "a member"}</small></div><time>{new Date(expense.expense_date).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</time><strong>{money(expense.amount_paise)}</strong></article>)}</div>
+              <form className="expense-form" onSubmit={addExpense}>
+                <label className="field"><span>WHAT WAS IT?</span><input name="description" value={expenseDescription} onChange={(event) => setExpenseDescription(event.target.value)} placeholder="Groceries, chai, Wi-Fi…" maxLength="255" required /></label>
+                <label className="field amount-field"><span>AMOUNT (INR)</span><div className="amount-input"><span>₹</span><input name="amount" value={expenseAmount} onChange={(event) => setExpenseAmount(event.target.value)} placeholder="0.00" inputMode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required /></div></label>
+                <label className="field"><span>SPLIT TYPE</span><select name="splitType" value={splitType} onChange={(event) => setSplitType(event.target.value)}><option value="equal">Equal split</option><option value="exact">Exact amounts</option><option value="percentage">Percentages</option></select></label>
+                <label className="field"><span>QUICK TEMPLATE</span><select aria-label="Expense template" value={templateKey} onChange={(event) => { const value = event.target.value; setTemplateKey(value); const selected = templates.find((item) => item.key === value); if (selected && (!expenseDescription || templates.some((item) => item.description === expenseDescription))) setExpenseDescription(selected.description); }}><option value="">No template</option>{templates.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
+                <button className="button button-primary expense-submit" type="submit">{editingExpense ? "Save changes" : "Add expense"} <span>↗</span></button>
+                {splitType !== "equal" && <fieldset className="participant-splits"><legend>{splitType === "exact" ? "Share amount for each member" : "Share percentage for each member"}</legend>{members.map((member) => <label className="participant-share" key={member.id}><span>{member.name}{member.id === user.id ? " (you)" : ""}</span><span className="share-input-wrap"><input aria-label={`${member.name} ${splitType === "exact" ? "share amount in rupees" : "share percentage"}`} inputMode="decimal" value={participantWeights[member.id] ?? (splitType === "exact" ? "0.00" : "0.00")} onChange={(event) => setParticipantWeights((current) => ({ ...current, [member.id]: event.target.value }))} /><small>{splitType === "exact" ? "₹" : "%"}</small></span></label>)}</fieldset>}
+                {editingExpense && <button className="text-button cancel-edit" type="button" onClick={clearExpenseForm}>Cancel edit</button>}
+              </form>
+              <div className="expense-list">{expenses.length === 0 ? <div className="empty-state"><div className="empty-icon">↗</div><b>Nothing on the tab yet.</b><span>Add your first shared expense above.</span></div> : expenses.slice(0, 8).map((expense) => <article className="expense-row" key={expense.id}><div className="expense-icon">{expense.description.slice(0, 1).toUpperCase()}</div><div className="expense-description"><b>{expense.description}</b><small>Paid by {members.find((member) => member.id === expense.paid_by)?.name || "a member"} · {expense.split_type} split</small><small>{expense.splits.map((split) => `${members.find((member) => member.id === split.userId)?.name || "Member"}: ${money(split.sharePaise)}`).join(" · ")}</small></div><time>{new Date(expense.expense_date).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</time><strong>{money(expense.amount_paise)}</strong>{(expense.created_by === user.id || activeGroup.role === "admin") && <div className="expense-actions"><button className="text-button" onClick={() => beginEdit(expense)}>Edit</button><button className="text-button danger-action" onClick={() => deleteExpense(expense)}>Remove</button></div>}</article>)}</div>
             </section>
 
               <aside className="right-column"><section className="panel people-panel"><div className="panel-heading"><div><span className="card-kicker">THE CREW</span><h2>People</h2></div></div><div className="people-list">{members.map((member, i) => <div className="person-row" key={member.id}><span className={`person-avatar person-${i % 5}`}>{member.name.slice(0, 1).toUpperCase()}</span><span className="person-copy"><b>{member.name}{member.id === user.id && <i>you</i>}</b><small>{member.role === "admin" ? "Group admin" : member.email}</small></span><strong className={BigInt(balances.find((row) => row.userId === member.id)?.netPaise || 0) >= 0n ? "text-positive" : "text-negative"}>{money(balances.find((row) => row.userId === member.id)?.netPaise)}</strong></div>)}</div><ProfileSettings token={token} user={user} onSaved={(profile) => setUser({ ...profile, id: String(profile.id) })} onError={(message) => setError(message)} />{activeGroup.role === "admin" && <AddMember token={token} groupId={activeId} onAdded={async () => { setNotice("Member added to the group."); await refresh(); }} onError={(message) => setError(message)} />}</section>
-              <section className="panel settle-panel"><div className="panel-heading"><div><span className="card-kicker">KEEP IT SIMPLE</span><h2>Settle up</h2></div><span className="settle-icon">↗</span></div>{payments.length === 0 ? <p className="settled-note">All square. No payments needed right now.</p> : <div className="payment-list">{payments.slice(0, 3).map((payment, i) => <div className="payment-row" key={`${payment.fromUser}-${payment.toUser}-${i}`}><span>{members.find((m) => m.id === payment.fromUser)?.name || "Member"} <span className="arrow">→</span> {members.find((m) => m.id === payment.toUser)?.name || "Member"}</span><b>{money(payment.amountPaise)}</b>{payment.fromUser === user.id && <button className="text-button" onClick={() => createSettlement(payment)}>Request settle-up</button>}</div>)}</div>}{settlements.filter((item) => item.status === "pending" && item.to_user === user.id).map((item) => <div className="confirm-row" key={item.id}><span>Confirm {money(item.amount_paise)} received</span><button className="button button-small" onClick={() => confirmSettlement(item.id)}>Confirm</button></div>)}{settlements.filter((item) => item.status === "pending" && item.from_user === user.id).map((item) => <div className="payment-qr-row" key={`pay-${item.id}`}><div className="confirm-row"><span>{money(item.amount_paise)} requested</span>{paymentIntents[item.id] ? <a className="text-button" href={paymentIntents[item.id]}>Open UPI app ↗</a> : <button className="text-button" onClick={() => loadPaymentIntent(item.id)}>Show payment QR</button>}</div>{paymentIntents[item.id] && <div className="payment-qr"><QRCodeSVG value={paymentIntents[item.id]} size={132} level="M" title="UPI payment QR code" /><small>Scan with your UPI app. Confirm the payment here after it completes.</small></div>}</div>)}</section>
+              <section className="panel settle-panel"><div className="panel-heading"><div><span className="card-kicker">KEEP IT SIMPLE</span><h2>Settle up</h2></div><span className="settle-icon">↗</span></div>{payments.length === 0 ? <p className="settled-note">All square. No payments needed right now.</p> : <div className="payment-list">{payments.slice(0, 3).map((payment, i) => <div className="payment-row" key={`${payment.fromUser}-${payment.toUser}-${i}`}><span>{members.find((m) => m.id === payment.fromUser)?.name || "Member"} <span className="arrow">→</span> {members.find((m) => m.id === payment.toUser)?.name || "Member"}</span><b>{money(payment.amountPaise)}</b>{payment.fromUser === user.id && <button className="text-button" onClick={() => createSettlement(payment)}>Request settle-up</button>}</div>)}</div>}{settlements.filter((item) => item.status === "pending" && item.to_user === user.id).map((item) => <div className="confirm-row" key={item.id}><span>Confirm {money(item.amount_paise)} received</span><button className="button button-small" onClick={() => confirmSettlement(item.id)}>Confirm</button></div>)}{settlements.filter((item) => item.status === "pending" && item.from_user === user.id).map((item) => <div className="payment-qr-row" key={`pay-${item.id}`}><div className="confirm-row"><span>{money(item.amount_paise)} requested</span>{paymentIntents[item.id] ? <a className="text-button" href={paymentIntents[item.id]}>Open UPI app ↗</a> : <button className="text-button" onClick={() => loadPaymentIntent(item.id)}>Show payment QR</button>}</div>{paymentIntents[item.id] && <div className="payment-qr"><QRCodeSVG value={paymentIntents[item.id]} size={132} level="M" title="UPI payment QR code" /><small>Scan with your UPI app. Confirm the payment here after it completes.</small></div>}<button className="text-button danger-action" onClick={() => cancelSettlement(item.id)}>Cancel request</button></div>)}</section>
               <section className="panel activity-panel"><div className="panel-heading"><div><span className="card-kicker">LITTLE UPDATES</span><h2>Activity</h2></div></div>{activity.length === 0 ? <p className="settled-note">Group updates will show up here.</p> : activity.slice(0, 5).map((item) => <div className="activity-row" key={item.id}><span className="activity-dot" /><span><b>{item.action.replaceAll(".", " ")}</b><small>{new Date(item.created_at).toLocaleDateString()}</small></span></div>)}</section>
             </aside>
           </div>

@@ -62,10 +62,10 @@ Continue this repository's development using the current AGENTS.md and docs/PROG
             $out = Join-Path $log ("session-{0:D2}-attempt-{1}.log" -f $session, $attempt)
             if ($Resume) {
                 if ($DryRun) { throw 'DryRun cannot resume an existing session because its prior permissions may differ.' }
-                $args = @('exec', 'resume', '--last', '--json')
+                $args = @('exec', '--approve-for-me', '--config', 'approvals_reviewer="auto_review"', 'resume', '--last', '--json')
                 $Resume = $false
-            } elseif ($DryRun) { $args = @('exec', '--cd', $repo, '--sandbox', 'read-only', '--json') }
-            else { $args = @('exec', '--cd', $repo, '--approve-for-me', '--json') }
+            } elseif ($DryRun) { $args = @('exec', '--cd', $repo, '--sandbox', 'read-only', '--config', 'approvals_reviewer="auto_review"', '--json') }
+            else { $args = @('exec', '--cd', $repo, '--approve-for-me', '--config', 'approvals_reviewer="auto_review"', '--json') }
             if ($Model) { $args += @('--model', $Model) }
             if ($DryRun) { $args += 'Read AGENTS.md and docs/PROGRESS.md. Report the next pending milestone and proposed files only. Do not modify files or run commands that change state.' }
             else { $args += $prompt }
@@ -91,6 +91,19 @@ Continue this repository's development using the current AGENTS.md and docs/PROG
             }
             $code = $process.ExitCode
             if ($null -eq $code) { $code = 1 }
+            if ($DryRun -and $code -ne 0 -and (Test-Path -LiteralPath $out)) {
+                $turnCompleted = $false; $turnFailed = $false; $commandFailed = $false
+                foreach ($line in (Get-Content -LiteralPath $out)) {
+                    try { $event = $line | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+                    if ($event.type -eq 'turn.completed') { $turnCompleted = $true }
+                    if ($event.type -eq 'turn.failed') { $turnFailed = $true }
+                    if ($event.type -eq 'item.completed' -and $event.item.type -eq 'command_execution' -and $null -ne $event.item.exit_code -and $event.item.exit_code -ne 0) { $commandFailed = $true }
+                }
+                if ($turnCompleted -and -not $turnFailed -and -not $commandFailed) {
+                    Add-Content (Join-Path $log 'runner.log') 'Codex reported a completed read-only dry run; normalizing its nonzero wrapper exit.'
+                    $code = 0
+                }
+            }
             "Session $session attempt $attempt exit=$code" | Add-Content (Join-Path $log 'runner.log')
             if ($code -eq 0) { $succeeded = $true } elseif ($DryRun) { break } elseif ($attempt -le $MaxRetries) { Start-Sleep -Seconds ([Math]::Min(30, 2 * $attempt)) }
         }

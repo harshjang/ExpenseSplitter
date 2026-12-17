@@ -25,6 +25,8 @@ The existing ExpenseSplitter feature set remains in place. This pass added WCAG 
 - `npm audit --audit-level=low`: 0 vulnerabilities.
 - PowerShell parser checks passed for the continuation runner, runner mock harness and isolated DB harness. `git diff --check` passed; Git reported only configured LF-to-CRLF conversion notices.
 - Final isolated integration/browser suite: migration passed, auth 5/5, finance 1/1, and Playwright 6/6 across all three browsers.
+- Live development application: the actual MySQL 8.4 container was healthy, but API readiness initially failed because mysql2 correctly refused unauthenticated RSA key retrieval for `caching_sha2_password`. The container public key was pinned locally via gitignored `.env` configuration; migration 001 was already recorded and was skipped. The actual Vite app at `http://localhost:5173` then passed both Chromium browser tests, covering synthetic authentication and group, expense, balance, and settlement flows. Readiness and both favicon URLs returned HTTP 200. The development DB now contains the synthetic test records; no prior data was reset/deleted.
+- Current regression rerun after the live-app fix: `npm test` 20 passed, 0 failed, 2 DB-only skips (covered by the live workflow and prior isolated integration); `npm run check` and `npm run build:web` passed.
 
 ## External release gates and limits
 

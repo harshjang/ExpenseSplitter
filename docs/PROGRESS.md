@@ -2,7 +2,7 @@
 
 Date: 2026-12-17
 Branch: `feat/backend-foundation`
-Verified baseline: `d69f83d`
+Latest committed baseline before live-app fix: `e2bc50d`
 
 ## Implemented
 
@@ -16,13 +16,18 @@ Verified baseline: `d69f83d`
 
 ## Latest verification
 
+- Live development application incident (2026-12-17): registration/login failures were caused by MySQL 8.4 `caching_sha2_password` RSA key retrieval being correctly disabled by mysql2. Pinned the existing container's public key in gitignored `backend/database/local/` and configured it through local `.env` `DB_SERVER_PUBLIC_KEY`; no insecure key-retrieval option or TLS verification bypass was used. Existing MySQL container remained healthy. Migration history showed `001_initial_schema` applied; `npm run db:migrate` skipped it and made no schema changes.
+- Actual localhost browser journey: Playwright Chromium reused `http://localhost:5173` and the proxied API at port 5000. Both live-app tests passed, including synthetic registration/login, group creation/member addition, equal/exact/percentage expenses, edits/removal, balances and settlement request/cancel/confirm/QR. `/api/health/ready` returned database connected. `favicon.svg` and `favicon.ico` both return HTTP 200.
+- Added request-correlated server-side stack logging for 5xx errors and diagnostics for readiness failures; logs omit request bodies and SQL parameters. Added linked SVG and ICO favicon assets.
+- This live-app check did modify the existing development database by adding UUID synthetic test accounts, groups, expenses and settlements. Existing records were not reset or deleted.
+
 - Full `scripts/verify-isolated-db.ps1`: MySQL 8.4 migration passed; auth integration 5/5; finance integration 1/1; Playwright 6/6 across Chromium, Firefox and WebKit. Unit/API mode had 20 passes and 2 DB-only skips; those two cases passed in the isolated integration run.
 - Axe WCAG 2.1 A/AA scan passed for login, registration, dashboard/activity and settlement QR; tab traversal and visible focus passed in all three browser engines. Viewport overflow checks passed at 390, 820 and 1440 px.
 - Screenshots: `auth-login.png`, `auth-register.png`, `demo-dashboard.png`, `expense-edit.png`, `settlement-qr.png`.
 - Runner mock check passed retry, timeout stop, and two-session no-progress stop. Real read-only dry-run and lock contention passed in the previous verification pass. PowerShell process return-code handling was corrected and mock verified.
 - Backup/restore passed with two disposable tmpfs MySQL 8.4 containers; restored marker schema/data matched. Source server negotiated CA-verified TLS.
 - Final `npm test`: 20 passed, 2 DB-only skips (both passed in integration); `npm run check`, `npm run build:web`, `npm audit` (0 vulnerabilities), PowerShell parser and `git diff --check` passed.
-- Development DB and named volume were not mounted, restarted or changed. No credentials were committed, real payments initiated, or external operations performed.
+- No credentials were committed, real payments initiated, or external operations performed. The development MySQL container and named volume stayed running and were not reset; live-app verification added synthetic records as documented above.
 
 ## Requirements and open gates
 

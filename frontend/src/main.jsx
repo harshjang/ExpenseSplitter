@@ -202,7 +202,7 @@ function App() {
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <a className="brand" href="#home" aria-label="ExpenseSplitter home"><span className="brand-mark">e</span><span>expensesplitter<span className="brand-dot">.</span></span></a>
+      <a className="brand" href="#home"><span className="brand-mark" aria-hidden="true">e</span><span>expensesplitter<span className="brand-dot">.</span></span></a>
       <div className="side-label">YOUR SPACE</div>
       <nav aria-label="Groups" className="group-nav">
         {groups.map((group) => <button key={group.id} className={`group-link ${group.id === activeId ? "selected" : ""}`} onClick={() => setActiveId(group.id)}><span className="group-avatar">{group.name.slice(0, 1).toUpperCase()}</span><span className="group-name">{group.name}</span>{group.id === activeId && <span className="selected-dot" />}</button>)}
@@ -212,7 +212,7 @@ function App() {
       <form className="new-group-form" onSubmit={createGroup}>
         <label htmlFor="group-name">NEW GROUP</label>
         <input id="group-name" name="name" placeholder="e.g. Block C flatmates" maxLength="120" required />
-        <input name="description" placeholder="A short note (optional)" maxLength="500" />
+        <input name="description" aria-label="Group description (optional)" placeholder="A short note (optional)" maxLength="500" />
         <button className="button button-dark" type="submit">＋ Create group</button>
       </form>
       <div className="sidebar-bottom"><div className="user-chip"><span className="user-avatar">{user.name.slice(0, 1).toUpperCase()}</span><span className="user-copy"><b>{user.name}</b><small>{user.email}</small></span></div><button className="signout" onClick={signOut}>Sign out</button></div>

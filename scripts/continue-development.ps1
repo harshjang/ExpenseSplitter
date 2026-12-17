@@ -3,6 +3,8 @@ param(
     [ValidateRange(1, 100)][int]$MaxSessions = 10,
     [ValidateRange(1, 10)][int]$MaxRetries = 2,
     [ValidateRange(1, 240)][int]$SessionMinutes = 30,
+    [ValidateRange(0, 3600)][int]$SessionTimeoutSeconds = 0,
+    [string]$CodexPath,
     [string]$Model,
     [switch]$Resume,
     [switch]$DryRun
@@ -41,10 +43,11 @@ try {
     if (-not (Test-Path -LiteralPath $instructionPath) -or -not (Test-Path -LiteralPath $progressPath)) { throw 'AGENTS.md and docs/PROGRESS.md are required.' }
     $branch = (& git -C $repo branch --show-current).Trim()
     if ($branch -ne 'feat/backend-foundation') { throw "Expected branch feat/backend-foundation; found '$branch'." }
-    $codex = Get-Command codex -ErrorAction Stop
+    if ($CodexPath) { $codex = Get-Command $CodexPath -ErrorAction Stop }
+    else { $codex = Get-Command codex -ErrorAction Stop }
     $lastFingerprint = Get-ProgressFingerprint
     $noProgress = 0
-    $log = Join-Path $logDir (Get-Date -Format 'yyyyMMdd-HHmmss')
+    $log = Join-Path $logDir (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
     New-Item -ItemType Directory -Path $log -Force | Out-Null
     "Started $(Get-Date -Format o); branch=$branch; maxSessions=$MaxSessions; maxRetries=$MaxRetries" | Set-Content (Join-Path $log 'runner.log')
 
@@ -60,6 +63,7 @@ Continue this repository's development using the current AGENTS.md and docs/PROG
         while (-not $succeeded -and $attempt -le $MaxRetries) {
             $attempt++
             $out = Join-Path $log ("session-{0:D2}-attempt-{1}.log" -f $session, $attempt)
+            $exitCodeFile = Join-Path $log ("session-{0:D2}-attempt-{1}.exit" -f $session, $attempt)
             if ($Resume) {
                 if ($DryRun) { throw 'DryRun cannot resume an existing session because its prior permissions may differ.' }
                 $args = @('exec', '--approve-for-me', '--config', 'approvals_reviewer="auto_review"', 'resume', '--last', '--json')
@@ -81,16 +85,24 @@ Continue this repository's development using the current AGENTS.md and docs/PROG
             $nodeRunner = Join-Path $PSScriptRoot 'invoke-codex-session.mjs'
             $quotedArgs = @((ConvertTo-WindowsArgument $nodeRunner), (ConvertTo-WindowsArgument $codexJs)) + $quotedArgs
             $launcher = (Get-Command node.exe -ErrorAction Stop).Source
+            $env:CODEX_SESSION_EXIT_FILE = $exitCodeFile
             $process = Start-Process -FilePath $launcher -ArgumentList ($quotedArgs -join ' ') -WorkingDirectory $repo -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $stderr
-            if (-not $process.WaitForExit($SessionMinutes * 60000)) {
-                Add-Content (Join-Path $log 'runner.log') "Session $session exceeded ${SessionMinutes} minutes; terminating Codex process."
+            $timeoutMilliseconds = if ($SessionTimeoutSeconds -gt 0) { $SessionTimeoutSeconds * 1000 } else { $SessionMinutes * 60000 }
+            if (-not $process.WaitForExit($timeoutMilliseconds)) {
+                Add-Content (Join-Path $log 'runner.log') "Session $session exceeded the configured timeout; terminating Codex process."
                 & taskkill.exe /PID $process.Id /T /F 2>&1 | Out-Null
                 $process.WaitForExit()
+                Remove-Item -LiteralPath $exitCodeFile -Force -ErrorAction SilentlyContinue
                 $timedOut = $true
                 break
             }
-            $code = $process.ExitCode
-            if ($null -eq $code) { $code = 1 }
+            Remove-Item -LiteralPath 'Env:\CODEX_SESSION_EXIT_FILE' -ErrorAction SilentlyContinue
+            $code = 1
+            if (Test-Path -LiteralPath $exitCodeFile) {
+                $reportedCode = 0
+                if ([int]::TryParse((Get-Content -LiteralPath $exitCodeFile -Raw), [ref]$reportedCode)) { $code = $reportedCode }
+                Remove-Item -LiteralPath $exitCodeFile -Force
+            }
             if ($DryRun -and $code -ne 0 -and (Test-Path -LiteralPath $out)) {
                 $turnCompleted = $false; $turnFailed = $false; $commandFailed = $false
                 foreach ($line in (Get-Content -LiteralPath $out)) {
@@ -115,6 +127,7 @@ Continue this repository's development using the current AGENTS.md and docs/PROG
         if ($DryRun) { Add-Content (Join-Path $log 'runner.log') 'Dry run completed; stopping after read-only inspection.'; break }
     }
 } finally {
+    Remove-Item -LiteralPath 'Env:\CODEX_SESSION_EXIT_FILE' -ErrorAction SilentlyContinue
     if ($null -ne $lock) { $lock.Dispose() }
 }
 

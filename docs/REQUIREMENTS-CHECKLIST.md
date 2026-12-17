@@ -1,29 +1,38 @@
 # Requirements to evidence checklist
 
-This records repository requirements and the final verification pass. The original 31-section prompt was not present in this checkout; this checklist uses checked-in requirements, AGENTS.md, the development plan, and the user’s explicit release criteria.
+Date: 2026-12-17
+Baseline preserved: `d69f83d`
+Branch: `feat/backend-foundation`
 
-| Area | Requirement | Implementation | Evidence / status |
-|---|---|---|---|
-| Repository | Stay on feature branch; no push/PR; protect secrets and data | `feat/backend-foundation`; `.gitignore`; isolated test runner | Verified; no remote operations; ignored `.env` never read or committed |
-| Auth | Register/login, normalized email, bcrypt, duplicate handling, JWT checks, rate limits, profile/logout | auth routes, service and middleware | Isolated auth integration pass; generic bad credentials, duplicate check, expired token; production rate limit capped at 10 |
-| Groups | Create/list, add members, scope reads/writes to group membership | group routes | Integration assertions cover outsider access and unauthorized actions |
-| Splits | Equal, exact, percentage with paise precision and deterministic remainder | split service | Unit cases pass; DB workflow covers each mode including zero allocations and remainder |
-| Expenses | Create/list/edit/soft-delete; creator/admin authorization; transactions and activity | expense routes and React form | DB tests verify edit/remove, denied changes, transaction rollback when activity insertion fails |
-| Balances | Confirmed payments only; zero-sum group ledger | expense routes | DB tests check zero sum before/after confirmation and unchanged balance for pending requests |
-| Debt plan | Deterministic greedy simplification; reserve pending amounts | debt service/routes | Unit determinism and DB integration pass |
-| Settlements | Pending, recipient-only confirm, payer/admin cancel, concurrency/state checks | settlement routes and UI | DB tests cover race (one succeeds, one conflicts), forbidden operations, confirm/cancel and duplicate transitions |
-| UPI | Correct paise conversion, local QR; no automatic confirmation | intent route, React QR | Integration validates URI; all three browser engines render QR and manually confirm; no real payment |
-| Templates/activity | Authorized catalog and activity within financial transactions | template/activity services and UI | DB workflow covers template creation, activity feed and rollback |
-| Browser/UI | Registration/login, groups/members, all split types, edit/remove, balances, settle plan, QR, confirm, logout | React/Vite | Playwright: 6/6 passed across Chromium, Firefox, WebKit; complete journey in each; viewport checks; actual screenshot |
-| Accessibility/responsiveness | Labels, keyboard focus, responsive behavior | semantic React labels/focus styles; breakpoints | Checks at 390, 820, 1440 px; no full screen-reader or contrast audit |
-| Database | Isolated MySQL 8.4; never touch development DB | tmpfs-only Compose project with generated credentials and namespace guard | Migration and integration pass; disposable project removed; no dev volume mounted |
-| Security | Parameterized SQL, authz, password handling, TLS, CORS, safe errors, dependencies | backend routes/config | Source review and tests; production requires CA-verified MySQL TLS; `npm audit` reports 0 vulnerabilities |
-| Automation | PS 5.1, lock, timeouts, retries, progress/completion stops, read-only dry run, auto review | `scripts/continue-development.ps1` | Parser and real dry run passed; retry/timeout/lock branches reviewed, not fault-injected |
-| Deployment | Build, env, HTTPS/CORS, DB, migrations/backups/rollback | Compose and deployment guide | Frontend production build and production config guard pass; no API image or external deploy |
-| Demo/docs | Synthetic dataset, walkthrough, API/architecture, final evidence | `docs/DEMO.md`, API, architecture, final report | Screenshot captured from Chromium; no claims of feedback, production deploy or payment |
+The current README describes the implemented Express, MySQL, React product. The earliest accessible proposal (`5e5d4e2:README.md`) describes email/IIT-R or Channeli sign-in, groups, equal/exact/percentage splits, expense history, balances, settle-up, and settlements. An earlier delivery README also proposed a hosted demo and a two-minute demo video. No reference video or deployed demo is available in the repository. The original 31-section master prompt was not found in the checkout, so this checklist does not claim to cover unseen sections.
+
+| Requirement | Status | Evidence and limit |
+|---|---|---|
+| Account registration/login, protected API, profile | Verified locally | Isolated auth integration: 5/5; browser flow covers registration, sign-in, sign-out, invalid/unauthorized access. Accounts are synthetic. |
+| IIT-R/Channeli identity sign-in from earliest proposal | Missing | Current app uses email/password. No institutional identity provider or credentials are configured. |
+| Groups, members, group-scoped authorization | Verified locally | Finance integration verifies out-of-group denial; browser journey creates groups and adds a synthetic member. |
+| Equal, exact and percentage splits with paise arithmetic | Verified locally | Unit and isolated database cases cover deterministic allocation, remainder and zero shares. |
+| Expense history, edit, delete, balances | Verified locally | Database integration covers transactions, soft deletion, rollback and zero-sum balances; browser journey exercises create/edit/remove. |
+| Settlement requests, confirmation, cancellation, UPI intent/QR | Verified locally | Integration/browser coverage checks authorization and state transitions. QR/URI are previews; no payment is initiated. |
+| Minimum-payment settle-up claim | Partial by design | Current implementation uses a deterministic greedy plan and explains that it does not guarantee a globally minimum number of transfers. It does not implement the exact small-group search described in an early proposal. |
+| Templates and activity history | Verified locally | Isolated finance integration and browser journey exercise template and activity workflows. |
+| Responsive layouts | Verified locally | Chromium, Firefox and WebKit; 390, 820 and 1440 px widths with no horizontal overflow. |
+| Automated accessibility semantics and contrast | Verified for scanned states | Axe WCAG 2.1 A/AA scans pass on login, registration, dashboard and QR states. Keyboard tab traversal reaches email with visible focus in all three engines. Forms use labels; errors/status use live-region semantics. No human screen-reader session was performed. |
+| MySQL migrations and integration isolation | Verified locally | Migration 001 plus auth and finance DB suites run in uniquely named disposable containers backed by tmpfs. Required integration tests pass; the two skips in unit-only mode are executed separately by the harness. |
+| Backup/restore and local TLS | Verified on disposable instances | Two unpublished, network-isolated tmpfs MySQL 8.4 containers; dump restored and table/marker verified. Source instance negotiated CA-verified TLS. This does not establish a production provider handshake or application-host certificate identity. |
+| Authentication security, financial integrity, SQL/authz | Verified within local suite | Source review and integration cover parameterized queries, authorization, rollback, concurrency, settlement transitions, integer paise, and generic credential failures. `npm audit` result recorded in progress/report. |
+| Automation runner reliability | Verified with deterministic mocks | PowerShell 5.1 parse and read-only dry run; mocks verify bounded retry, timeout termination, two-session no-progress stop. Lock contention had previously passed. |
+| Production config and deployment | Partially verified | Production guards require CA TLS, JWT secret, CORS origin and capped auth rate. Frontend build is local. No production API image, ingress, service, deployment or rollback rehearsal exists. |
+| Synthetic demo and actual screenshots | Verified locally | `docs/DEMO.md` describes synthetic records; browser automation creates UUID accounts in tmpfs DB and captures actual Chromium screens in `docs/screenshots/`. No hosted demo or video exists. |
+| Original reference demonstration | Not available | Earlier README contains a planned live-demo/video section, not a URL or media file. No comparison against a reference recording was possible. |
+| External user testing and release | Not performed | No real users, real payments, hosting, push or PR. These require external access/authorization and are outside this local verification. |
 
 ## Remaining release gates
 
-- Compare this checklist with the original 31-section prompt if it contains requirements absent from this checkout.
-- Full automated accessibility/contrast assessment, production provider TLS handshake, deployment, backup restore drill, and fault-injection of runner timeout/lock/retry remain unverified.
-- Git changes remain local; do not push or open a PR.
+- Decide whether institutional sign-in and exact minimum-transfer optimization remain required product goals.
+- Provide the original 31-section prompt or a reference demo if requirements beyond checked-in documents must be assessed.
+- Configure and verify production hosting, HTTPS ingress, production database credentials/CA, backup retention and rollback procedure in the target environment.
+- Perform a human screen-reader check and user acceptance review before claiming full accessibility or product acceptance.
+- Record a demo video only after an authorized hosted or local demonstration environment is available.
+
+No requirement is marked complete solely because its UI exists; evidence above is limited to observed local checks.

@@ -2,26 +2,34 @@
 
 Date: 2026-12-17
 Branch: `feat/backend-foundation`
+Verified baseline: `d69f83d`
 
-## Implemented and verified
+## Implemented
 
-- Backend foundation, numbered migration 001, authentication/profile APIs, group membership, integer-paise splits, expenses, balances, debt plan, settlements, UPI intent, templates, and activity history are implemented.
-- Added transactional expense editing, returned split detail for history, equal/exact/percentage editor controls, template selection and soft removal. Zero-share members are accepted for exact and percentage allocations.
-- React/Vite UI covers registration/login, groups/members, all split modes, expense edit/removal, balances, settle-up plans, cancellation/confirmation, UPI QR display, templates, activity and logout.
-- Production configuration requires `DB_SSL_CA`, verifies the supplied MySQL CA, and caps the auth request limit at 10. Development Compose binds the DB host port to loopback for future container starts.
-- `scripts/verify-isolated-db.ps1` creates a unique disposable MySQL 8.4 Compose project backed by tmpfs, with separate generated root/user/JWT credentials. It runs migrations, unit/API plus auth/domain integration tests and Playwright. The existing development DB and volume were not mounted, restarted, or changed.
-- The automation runner is PowerShell 5.1 compatible, uses a non-shared lock, session timeout, bounded retries, worktree/progress fingerprint, completion marker and stop-after-no-progress behavior. Future workspace-write calls use Codex automatic review with workspace-write sandboxing; dry-run remains read-only.
+- Authentication/profile APIs, group membership and authorization, integer-paise equal/exact/percentage splits, expenses and transactional edit/soft-delete, balances/debt plan, settlements, UPI intent/QR, templates and activity history.
+- React UI for registration/login, groups/members, expense CRUD, split controls, balances, settle-up, QR, templates, activity and logout.
+- MySQL 8.4 additive migrations, parameterized SQL, financial transactions, production DB CA verification, production auth throttling, local API/web build and deployment documentation.
+- PowerShell 5.1 continuation runner with exclusive lock, bounded retries, session timeout, completion marker, progress fingerprint and safe no-progress stop. Node session wrapper writes an exit-code sidecar so Windows does not silently treat a completed process as exit code 1.
+- `scripts/verify-runner-mocks.ps1` deterministically faults the runner for retry, timeout and no-progress verification.
+- Axe/keyboard checks and contrast/label fixes; screenshots captured from the real Chromium app in `docs/screenshots/`.
+- `scripts/verify-backup-restore.mjs` performs a CA-verified TLS connection and schema/data backup/restore between unpublished network-isolated tmpfs MySQL containers.
 
-## Latest evidence
+## Latest verification
 
-- Isolated MySQL migration succeeded. Auth integration: 5/5. Finance integration passed authorization, splits, expense edit/delete, transactional rollback, balances, concurrent requests, confirmation/cancellation, UPI and activity checks with zero skipped integration cases.
-- Playwright: 6/6 passed across Chromium, Firefox and WebKit. Full synthetic registration/login, group/member, expense, split, edit/remove, balance, settlement request/cancel/confirm and QR flow passed in all three engines. Viewports 390, 820 and 1440 px passed horizontal-overflow checks. Captured screenshot: `docs/screenshots/demo-dashboard.png`.
-- Unit/API: 20 passed, 2 DB-only cases skipped in unit-only mode; both executed in the isolated integration run. `npm run check`, `npm run build:web`, `npm audit` (0 vulnerabilities), PowerShell parser checks and `git diff --check` passed.
-- The actual bounded read-only Codex dry run completed and safely stopped. Runner lock contention was exercised successfully. A fake-Codex attempt to fault-inject retry/no-progress/timeout did not complete reliably; those branches remain code-reviewed rather than verified by fault injection.
+- Full `scripts/verify-isolated-db.ps1`: MySQL 8.4 migration passed; auth integration 5/5; finance integration 1/1; Playwright 6/6 across Chromium, Firefox and WebKit. Unit/API mode had 20 passes and 2 DB-only skips; those two cases passed in the isolated integration run.
+- Axe WCAG 2.1 A/AA scan passed for login, registration, dashboard/activity and settlement QR; tab traversal and visible focus passed in all three browser engines. Viewport overflow checks passed at 390, 820 and 1440 px.
+- Screenshots: `auth-login.png`, `auth-register.png`, `demo-dashboard.png`, `expense-edit.png`, `settlement-qr.png`.
+- Runner mock check passed retry, timeout stop, and two-session no-progress stop. Real read-only dry-run and lock contention passed in the previous verification pass. PowerShell process return-code handling was corrected and mock verified.
+- Backup/restore passed with two disposable tmpfs MySQL 8.4 containers; restored marker schema/data matched. Source server negotiated CA-verified TLS.
+- Final `npm test`: 20 passed, 2 DB-only skips (both passed in integration); `npm run check`, `npm run build:web`, `npm audit` (0 vulnerabilities), PowerShell parser and `git diff --check` passed.
+- Development DB and named volume were not mounted, restarted or changed. No credentials were committed, real payments initiated, or external operations performed.
 
-## Remaining release gates
+## Requirements and open gates
 
-- Full screen-reader/contrast audit, production provider TLS handshake, production API image/deployment, and backup/restore drill remain unverified.
-- Timeout/retry/no-progress fault-injection remains outstanding. The user-profile temporary directory ACL grants inherited full control to the current user; no ACL was broadened. The real dry-run completed without a profile ACL failure.
-- The original 31-section master prompt was not present in the checked-out workspace. See `docs/REQUIREMENTS-CHECKLIST.md` and `docs/FINAL_REPORT.md` for evidence and limitations.
-- No real payment, external deployment, push or PR was performed.
+- The earliest available proposal mentions IIT-R/Channeli identity login; current email/password auth does not implement institutional SSO.
+- An early proposal described exact minimum-payment optimization; current greedy debt plan is deterministic but not globally minimal, and says so in product documentation.
+- Production provider TLS, hosted HTTPS, production database backup retention/restore, production API packaging/deployment, human screen-reader review and user acceptance remain external or human gates.
+- The original 31-section prompt and a reference demo recording/URL are not present in this repository. Current README, available historical README versions and observed test evidence are compared in `docs/REQUIREMENTS-CHECKLIST.md`.
+- No PR, push, deployment, real payment, or development database reset was performed.
+
+See `docs/FINAL_REPORT.md`, `docs/REQUIREMENTS-CHECKLIST.md`, and `docs/RELEASE_CANDIDATE.md` for final evidence and the draft PR description.

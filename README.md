@@ -38,6 +38,8 @@ Docker Compose publishes MySQL on host port 3307. Backend settings and defaults 
 
 See [API](docs/API.md), [testing](docs/TESTING.md), [deployment](docs/DEPLOYMENT.md), and the [synthetic demo walkthrough](docs/DEMO.md).
 
+Release evidence, requirement coverage and verified Chromium screenshots are in [the final report](docs/FINAL_REPORT.md), [requirements checklist](docs/REQUIREMENTS-CHECKLIST.md), [release checklist and draft PR text](docs/RELEASE_CANDIDATE.md), and [screenshots](docs/screenshots/).
+
 ## Financial and payment rules
 
 Amounts are stored as integer paise; split shares must equal the expense total. Deterministic rounding, balance, and settle-up rules are specified in [requirements](docs/REQUIREMENTS.md). Settlement requests can produce a UPI payment URI and an on-device QR code. Receiver confirmation remains manual; opening a UPI application is not evidence of payment.

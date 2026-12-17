@@ -23,6 +23,9 @@ $env:TEST_DB_HOST_PORT = '3308'
 $env:TEST_DB_PORT = '3308'
 $env:AUTH_INTEGRATION = '1'
 $env:AUTH_RATE_LIMIT = '10'
+$env:E2E_API_PORT = '5001'
+$env:E2E_WEB_PORT = '5174'
+$env:E2E_API_URL = 'http://127.0.0.1:5001'
 $env:DB_HOST = $env:TEST_DB_HOST
 $env:DB_PORT = $env:TEST_DB_PORT
 $env:DB_NAME = $env:TEST_DB_NAME
@@ -59,7 +62,7 @@ try {
         & docker compose @compose down
         if ($LASTEXITCODE -ne 0) { Write-Warning 'Could not stop the temporary isolated test service.' }
     }
-    foreach ($name in @('TEST_DB_ROOT_PASSWORD','TEST_DB_PASSWORD','TEST_DB_NAME','TEST_DB_USER','TEST_DB_HOST','TEST_DB_HOST_PORT','TEST_DB_PORT','AUTH_INTEGRATION','DB_HOST','DB_PORT','DB_NAME','DB_USER','DB_PASSWORD','MYSQL_PWD','NODE_ENV','JWT_SECRET','DB_SERVER_PUBLIC_KEY','AUTH_RATE_LIMIT')) {
+    foreach ($name in @('TEST_DB_ROOT_PASSWORD','TEST_DB_PASSWORD','TEST_DB_NAME','TEST_DB_USER','TEST_DB_HOST','TEST_DB_HOST_PORT','TEST_DB_PORT','AUTH_INTEGRATION','DB_HOST','DB_PORT','DB_NAME','DB_USER','DB_PASSWORD','MYSQL_PWD','NODE_ENV','JWT_SECRET','DB_SERVER_PUBLIC_KEY','AUTH_RATE_LIMIT','E2E_API_PORT','E2E_WEB_PORT','E2E_API_URL')) {
         Remove-Item -LiteralPath "Env:\$name" -ErrorAction SilentlyContinue
     }
     if (Test-Path -LiteralPath $keyPath) { Remove-Item -LiteralPath $keyPath -Force }

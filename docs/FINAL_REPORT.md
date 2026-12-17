@@ -1,26 +1,39 @@
 # Final verification report
 
 Date: 2026-12-17
+Baseline preserved: `d69f83d`
 Branch: `feat/backend-foundation`
 
-## Delivered
+## Release candidate summary
 
-The local implementation now includes authentication/profile handling; group membership and scoped authorization; equal, exact and percentage paise splits; transactional expense creation/edit/soft-delete; balance and debt-plan views; pending/confirmed/cancelled settlements; UPI intents and local QR display; templates; and activity history. The React UI exposes those workflows, including expense edit/remove and settlement cancellation. Production configuration requires a verified MySQL CA and keeps the authentication limit at or below 10 per window.
+The existing ExpenseSplitter feature set remains in place. This pass added WCAG contrast/label corrections, automated axe and keyboard checks, actual browser screenshots, deterministic runner fault injection, reliable Windows process exit reporting, and disposable database backup/restore plus CA-verified TLS checks. It did not add hosted services or change the product scope.
 
-Added a tmpfs-only MySQL integration harness, a complete three-engine Playwright suite, an evidence checklist, a repeatable synthetic walkthrough, updated API/architecture/testing/deployment docs, and a captured Chromium dashboard screenshot at `docs/screenshots/demo-dashboard.png`.
+## Verified evidence
 
-## Verification evidence
+- Database: Migration 001 applied to a fresh isolated MySQL 8.4 instance. Authentication integration passed 5/5; finance integration passed 1/1. Cases cover authorization, splits, expense edits/removal, transactional rollback, zero-sum balances, concurrent operations, settlement transitions, UPI intent, and activity. The two DB cases shown as skipped in the 20-test unit/API run were executed by these integration suites.
+- Browser: 6/6 Playwright tests passed across Chromium, Firefox, and WebKit. Each engine completed synthetic registration/login, group/member setup, equal/exact/percentage expenses, template, edit/remove, balance, settlement request/cancel/confirm, QR and logout flows. Viewports 390, 820, and 1440 px passed overflow checks. Axe WCAG 2.1 A/AA checks passed on login, registration, populated dashboard and QR states. Keyboard traversal and visible focus passed across engines.
+- Screenshots: Actual Chromium captures are in `docs/screenshots/`: login, registration, populated dashboard/activity, expense edit form, and settlement QR. The synthetic QR is an unexecuted payment intent.
+- Runner: PowerShell 5.1 syntax and the runner's read-only dry run passed. `scripts/verify-runner-mocks.ps1` verified a nonzero first attempt followed by success, timeout process-tree termination, and stopping after two sessions without progress. Lock contention was verified in the earlier pass. Runner exit codes are read from a per-attempt sidecar because Windows `Start-Process` returned no `ExitCode` for the Node wrapper in this environment.
+- Database operations: `scripts/verify-backup-restore.mjs` created two unpublished, network-isolated MySQL 8.4 containers with tmpfs storage. A source marker table was backed up and restored; schema and marker value matched. A `VERIFY_CA` TLS client connection negotiated a cipher against the disposable source server.
+- Security/configuration: The production guard test confirms MySQL CA configuration is required and production auth rate limit is capped. No real payment, external deployment, push, or PR occurred. The development database and its volume were not mounted or modified.
+- Repository comparison: The checked-in README is the current feature description. The earliest accessible proposal additionally mentions IIT-R/Channeli identity login, and a historical delivery README proposes a live demo and two-minute video. Institutional sign-in is not implemented. Exact minimum-transfer optimization from an early proposal is not implemented; the current greedy algorithm is accurately documented as not globally minimal. No reference demonstration is checked in or linked.
 
-- Isolated MySQL 8.4: migration 001 applied; auth integration 5/5; finance integration pass with no skipped cases. Coverage includes cross-group denial, transaction rollback, split types, editing/deletion, zero-sum balances, concurrency, settlement transitions, UPI URI and activity.
-- Playwright: 6/6 passed across Chromium, Firefox and WebKit. Each ran the synthetic registration/login, group/member, expense, balance, settle-up, QR and confirmation workflow. Phone/tablet/desktop checks at 390/820/1440 px passed without horizontal overflow.
-- Unit/API: 20 passed, 2 database cases skipped in unit-only mode; both were executed in the isolated DB runs.
-- `npm run check`, `npm run build:web`, `npm audit` (0 vulnerabilities), PowerShell 5.1 parser checks, actual read-only runner dry run, and `git diff --check` passed.
-- The temporary MySQL project was removed with its tmpfs data. No development database or volume was used, restarted, or modified. No `.env` content was read or staged.
+## Final command results
 
-## Release limits
+- `npm test`: 20 passed, 0 failed, 2 DB-only cases skipped in unit mode; both passed when executed by the isolated integration harness.
+- `npm run check`: passed. `npm run build:web`: passed and produced the Vite production frontend bundle.
+- `npm audit --audit-level=low`: 0 vulnerabilities.
+- PowerShell parser checks passed for the continuation runner, runner mock harness and isolated DB harness. `git diff --check` passed; Git reported only configured LF-to-CRLF conversion notices.
+- Final isolated integration/browser suite: migration passed, auth 5/5, finance 1/1, and Playwright 6/6 across all three browsers.
 
-This is locally verified software, not a production release. The repository does not contain a production API container or deployed service. A production CA/TLS handshake, backup/restore drill, full accessibility/contrast audit, and fault-injected runner timeout/retry/no-progress tests remain unverified; lock contention was tested. The original 31-section master prompt was not in this checkout; the requirements checklist identifies the repository evidence used. No real payment, external deployment, push, or PR occurred.
+## External release gates and limits
+
+- No production API container, production MySQL provider, HTTPS ingress, hosting environment, or external deployment was available or configured. The TLS drill proves local CA-verified MySQL TLS on disposable instances, not production host identity, certificate rotation, or the application-to-provider route.
+- Backup/restore covered a disposable marker schema/data set. It did not restore a production-sized or migration-bearing database.
+- Axe checks cover the scanned app states. A human screen-reader session and user acceptance review remain outstanding.
+- Institutional identity login and exact minimum-transfer search are unresolved product requirements. The original 31-section master prompt was not available; see `REQUIREMENTS-CHECKLIST.md`.
+- The repository contains no reference demo video, deployed demo URL, or generated demo video. The local synthetic walkthrough and actual screenshots are provided instead.
 
 ## Local release procedure
 
-Run `npm ci`, `npm test`, `npm run check`, `npm run build:web`, `npm audit`, and `scripts/verify-isolated-db.ps1` before release. Configure `NODE_ENV=production`, distinct least-privilege DB credentials, `DB_SSL_CA`, a random 32-byte-minimum `JWT_SECRET`, restrictive `CORS_ORIGIN`, private MySQL networking, and HTTPS termination using a secret manager. Back up and verify production data before applying numbered migrations; inspect MySQL schema/ledger after a migration error because DDL can partially commit. Prefer forward migrations for rollback compatibility and restore only under an approved recovery plan. No external deployment was performed.
+Run `npm ci`, `npm test`, `npm run check`, `npm run build:web`, `npm audit`, `scripts/verify-isolated-db.ps1`, `scripts/verify-runner-mocks.ps1`, and `node scripts/verify-backup-restore.mjs`. Configure production with `NODE_ENV=production`, least-privilege DB credentials, CA-verifying `DB_SSL_CA`, a random 32-byte-minimum `JWT_SECRET`, restrictive `CORS_ORIGIN`, private MySQL networking, and HTTPS termination. Back up and verify production data before numbered migrations. Review MySQL schema and the migration ledger after errors because MySQL DDL may partially commit. Roll back through a reviewed forward-compatible release or an approved recovery plan. External deployment remains unauthorized and unperformed.

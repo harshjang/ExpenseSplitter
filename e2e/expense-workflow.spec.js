@@ -1,8 +1,10 @@
 import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 
 const password = "synthetic-e2e-password-42";
+const apiUrl = process.env.E2E_API_URL || "http://127.0.0.1:5000";
 
 test("complete shared-expense and settlement journey", async ({ page, request, browserName }, testInfo) => {
   page.on("requestfailed", (req) => console.log(`REQUEST FAILED ${req.method()} ${req.url()} ${req.failure()?.errorText}`));
@@ -10,9 +12,9 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
   const owner = { name: "Demo Owner", email: `owner-${stamp}@example.test`, password };
   const member = { name: "Demo Member", email: `member-${stamp}@example.test`, password };
   const outsider = { name: "Demo Outsider", email: `outsider-${stamp}@example.test`, password };
-  const memberRegistration = await request.post("http://127.0.0.1:5000/api/auth/register", { data: member });
+  const memberRegistration = await request.post(`${apiUrl}/api/auth/register`, { data: member });
   expect(memberRegistration.status()).toBe(201);
-  const outsiderRegistration = await request.post("http://127.0.0.1:5000/api/auth/register", { data: outsider });
+  const outsiderRegistration = await request.post(`${apiUrl}/api/auth/register`, { data: outsider });
   expect(outsiderRegistration.status()).toBe(201);
 
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -25,6 +27,7 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
   await expect(page.getByRole("heading", { name: "Good together. Clear on money." })).toBeVisible();
 
   await page.getByPlaceholder("e.g. Block C flatmates").fill(`Demo ${stamp.slice(0, 6)}`);
+  await expect(page.getByLabel("Group description (optional)")).toBeVisible();
   await page.getByRole("button", { name: /Create group/ }).click();
   await expect(page.getByRole("heading", { name: /Demo/ })).toBeVisible();
   const groupName = await page.locator(".heading-row h1").innerText();
@@ -63,6 +66,7 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
 
   const exactRow = page.locator(".expense-row").filter({ hasText: "Exact demo bill" });
   await exactRow.getByRole("button", { name: "Edit" }).click();
+  if (browserName === "chromium") await page.screenshot({ path: "docs/screenshots/expense-edit.png", fullPage: true });
   await amount.fill("120.00");
   await page.getByLabel("Demo Owner share amount in rupees").fill("72.00");
   await page.getByLabel("Demo Member share amount in rupees").fill("48.00");
@@ -75,7 +79,11 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
   await expect(page.getByText("Settle up", { exact: true })).toBeVisible();
   await mkdir("docs/screenshots", { recursive: true });
   await page.evaluate(() => window.scrollTo(0, 0));
-  if (browserName === "chromium") await page.screenshot({ path: "docs/screenshots/demo-dashboard.png", fullPage: true });
+  if (browserName === "chromium") {
+    const dashboardA11y = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(dashboardA11y.violations, JSON.stringify(dashboardA11y.violations, null, 2)).toEqual([]);
+    await page.screenshot({ path: "docs/screenshots/demo-dashboard.png", fullPage: true });
+  }
   for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 1000 }]) {
     await page.setViewportSize(viewport);
     await expect(page.locator("body")).toHaveJSProperty("scrollWidth", await page.evaluate(() => document.documentElement.clientWidth));
@@ -93,6 +101,11 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
   await page.getByRole("button", { name: "Show payment QR" }).click();
   await expect(page.getByRole("img", { name: "UPI payment QR code" })).toBeVisible();
   await expect(page.getByText("Confirm the payment here after it completes.")).toBeVisible();
+  if (browserName === "chromium") {
+    const paymentA11y = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(paymentA11y.violations, JSON.stringify(paymentA11y.violations, null, 2)).toEqual([]);
+    await page.screenshot({ path: "docs/screenshots/settlement-qr.png", fullPage: true });
+  }
   await page.getByRole("button", { name: "Cancel request" }).click();
   await expect(page.getByText("Settlement request cancelled.")).toBeVisible();
   await page.getByRole("button", { name: "Request settle-up" }).click();
@@ -111,12 +124,40 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
   expect(testInfo.project.name).toBe(browserName);
 });
 
-test("authentication screen renders without horizontal overflow at phone, tablet, and desktop widths", async ({ page }) => {
+test("authentication screen renders without horizontal overflow at phone, tablet, and desktop widths", async ({ page, browserName }) => {
   await page.goto("/");
+  const initialFocus = await page.evaluate(() => document.activeElement?.tagName);
+  expect(initialFocus).toBe("BODY");
+  let emailFocused = false;
+  for (let tab = 0; tab < 6 && !emailFocused; tab++) {
+    await page.keyboard.press("Tab");
+    emailFocused = await page.getByLabel("EMAIL ADDRESS").evaluate((el) => el === document.activeElement);
+  }
+  expect(emailFocused).toBe(true);
+  await expect(page.getByLabel("EMAIL ADDRESS")).toBeFocused();
+  const focusStyle = await page.getByLabel("EMAIL ADDRESS").evaluate((el) => getComputedStyle(el).outlineStyle);
+  expect(focusStyle).not.toBe("none");
+  if (browserName === "chromium") {
+    await mkdir("docs/screenshots", { recursive: true });
+    await page.screenshot({ path: "docs/screenshots/auth-login.png", fullPage: true });
+  }
+  const loginA11y = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(loginA11y.violations, JSON.stringify(loginA11y.violations, null, 2)).toEqual([]);
+  await page.getByRole("button", { name: "Create an account" }).click();
+  if (browserName === "chromium") await page.screenshot({ path: "docs/screenshots/auth-register.png", fullPage: true });
+  const registerA11y = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(registerA11y.violations, JSON.stringify(registerA11y.violations, null, 2)).toEqual([]);
+  await page.getByRole("button", { name: "Sign in" }).click();
   for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 1000 }]) {
     await page.setViewportSize(viewport);
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
     const dimensions = await page.evaluate(() => ({ body: document.body.scrollWidth, viewport: document.documentElement.clientWidth }));
     expect(dimensions.body).toBeLessThanOrEqual(dimensions.viewport);
   }
+  await page.getByLabel("EMAIL ADDRESS").fill(`missing-${randomUUID()}@example.test`);
+  await page.getByLabel("PASSWORD").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  const errorA11y = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(errorA11y.violations, JSON.stringify(errorA11y.violations, null, 2)).toEqual([]);
 });

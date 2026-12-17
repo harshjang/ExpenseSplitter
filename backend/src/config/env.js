@@ -12,6 +12,9 @@ const required = (name) => {
   return value;
 };
 
+const jwtSecret = required("JWT_SECRET");
+if (Buffer.byteLength(jwtSecret, "utf8") < 32) throw new Error("JWT_SECRET must be at least 32 bytes");
+
 const nodeEnv = process.env.NODE_ENV || "development";
 if (!["development", "test", "production"].includes(nodeEnv)) {
   throw new Error("NODE_ENV must be development, test, or production");
@@ -25,6 +28,7 @@ export const env = Object.freeze({
   dbName: required("DB_NAME"),
   dbUser: required("DB_USER"),
   dbPassword: required("DB_PASSWORD"),
+  jwtSecret,
   corsOrigin: process.env.CORS_ORIGIN || "http://localhost:5173",
   shutdownTimeoutMs: integer(process.env.SHUTDOWN_TIMEOUT_MS, 10000, "SHUTDOWN_TIMEOUT_MS", 1000, 60000),
 });

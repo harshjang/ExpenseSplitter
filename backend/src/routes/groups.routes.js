@@ -1,0 +1,78 @@
+import { Router } from "express";
+import pool from "../config/database.js";
+import { requireAuth } from "../middleware/auth.js";
+
+const router = Router();
+router.use(requireAuth);
+
+function validGroupId(value) {
+  return typeof value === "string" && /^[1-9]\d*$/.test(value);
+}
+
+router.post("/", async (req, res) => {
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const description = req.body?.description;
+  if (!name || name.length > 120 || (description != null && (typeof description !== "string" || description.length > 500))) {
+    return res.status(400).json({ success: false, error: { code: "INVALID_GROUP", message: "Name is required (up to 120 characters); description must be up to 500 characters" } });
+  }
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [group] = await connection.execute("INSERT INTO `groups` (name, description, created_by) VALUES (?, ?, ?)", [name, description?.trim() || null, req.auth.userId]);
+    await connection.execute("INSERT INTO group_members (group_id, user_id, role) VALUES (?, ?, 'admin')", [group.insertId, req.auth.userId]);
+    await connection.commit();
+    res.status(201).json({ success: true, data: { group: { id: String(group.insertId), name, description: description?.trim() || null, role: "admin" } } });
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+});
+
+router.get("/", async (req, res) => {
+  const [rows] = await pool.execute(
+    "SELECT g.id, g.name, g.description, g.created_by, g.created_at, gm.role FROM `groups` g INNER JOIN group_members gm ON gm.group_id = g.id WHERE gm.user_id = ? ORDER BY g.id DESC",
+    [req.auth.userId],
+  );
+  res.json({ success: true, data: { groups: rows.map((row) => ({ ...row, id: String(row.id), created_by: String(row.created_by) })) } });
+});
+
+router.get("/:groupId/members", async (req, res) => {
+  if (!validGroupId(req.params.groupId)) return res.status(400).json({ success: false, error: { code: "INVALID_GROUP_ID", message: "Group ID must be a positive integer" } });
+  const [rows] = await pool.execute(
+    "SELECT u.id, u.name, u.email, gm.role, gm.joined_at FROM group_members mine INNER JOIN group_members gm ON gm.group_id = mine.group_id INNER JOIN users u ON u.id = gm.user_id WHERE mine.group_id = ? AND mine.user_id = ? ORDER BY gm.joined_at, u.id",
+    [req.params.groupId, req.auth.userId],
+  );
+  if (!rows.length) return res.status(404).json({ success: false, error: { code: "GROUP_NOT_FOUND", message: "Group not found" } });
+  res.json({ success: true, data: { members: rows.map((row) => ({ ...row, id: String(row.id) })) } });
+});
+
+router.post("/:groupId/members", async (req, res) => {
+  if (!validGroupId(req.params.groupId)) return res.status(400).json({ success: false, error: { code: "INVALID_GROUP_ID", message: "Group ID must be a positive integer" } });
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, error: { code: "INVALID_EMAIL", message: "Enter a valid member email" } });
+  }
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [admins] = await connection.execute("SELECT role FROM group_members WHERE group_id = ? AND user_id = ? FOR UPDATE", [req.params.groupId, req.auth.userId]);
+    if (!admins.length || admins[0].role !== "admin") {
+      await connection.rollback();
+      return res.status(404).json({ success: false, error: { code: "GROUP_NOT_FOUND", message: "Group not found" } });
+    }
+    const [users] = await connection.execute("SELECT id, name, email FROM users WHERE email = ?", [email]);
+    if (!users.length) {
+      await connection.rollback();
+      return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "No account was found for that email" } });
+    }
+    await connection.execute("INSERT INTO group_members (group_id, user_id, role) VALUES (?, ?, 'member')", [req.params.groupId, users[0].id]);
+    await connection.commit();
+    res.status(201).json({ success: true, data: { member: { id: String(users[0].id), name: users[0].name, email: users[0].email, role: "member" } } });
+  } catch (error) {
+    await connection.rollback();
+    if (error.code === "ER_DUP_ENTRY") return res.status(409).json({ success: false, error: { code: "ALREADY_A_MEMBER", message: "That user is already a group member" } });
+    throw error;
+  } finally { connection.release(); }
+});
+
+export default router;

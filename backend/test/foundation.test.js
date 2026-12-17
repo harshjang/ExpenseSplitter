@@ -1,11 +1,12 @@
 ﻿import test from "node:test";
 import assert from "node:assert/strict";
 
-process.env.DB_HOST ||= "127.0.0.1";
-process.env.DB_PORT ||= "3307";
-process.env.DB_NAME ||= "expense_splitter_test";
-process.env.DB_USER ||= "test";
-process.env.DB_PASSWORD ||= "test";
+process.env.DB_HOST = "127.0.0.1";
+process.env.DB_PORT = "1";
+process.env.DB_NAME = "unit_tests_no_connection";
+process.env.DB_USER = "unused";
+process.env.DB_PASSWORD = "unused";
+process.env.JWT_SECRET ||= "test-secret-that-is-at-least-32-characters-long";
 
 const { default: app } = await import("../src/app.js");
 

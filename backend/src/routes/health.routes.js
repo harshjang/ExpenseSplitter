@@ -3,30 +3,16 @@ import pool from "../config/database.js";
 
 const router = Router();
 
-router.get("/", async (req, res) => {
+router.get("/", (req, res) => {
+  res.status(200).json({ success: true, services: { api: "healthy" }, timestamp: new Date().toISOString() });
+});
+
+router.get("/ready", async (req, res) => {
   try {
     await pool.query("SELECT 1");
-
-    res.status(200).json({
-      success: true,
-      message: "ExpenseSplitter API is running",
-      services: {
-        api: "healthy",
-        database: "connected",
-      },
-      timestamp: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error("Health check failed:", error.message);
-
-    res.status(503).json({
-      success: false,
-      message: "Service unavailable",
-      services: {
-        api: "healthy",
-        database: "disconnected",
-      },
-    });
+    res.status(200).json({ success: true, services: { api: "healthy", database: "connected" }, timestamp: new Date().toISOString() });
+  } catch {
+    res.status(503).json({ success: false, error: { code: "NOT_READY", message: "Service unavailable" }, services: { api: "healthy", database: "disconnected" } });
   }
 });
 

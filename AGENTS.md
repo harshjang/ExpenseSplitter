@@ -1,0 +1,9 @@
+﻿# Repository instructions
+
+- Keep changes on `feat/backend-foundation`; never push or open a PR from this workspace.
+- Read `docs/PROGRESS.md` before continuing an implementation session.
+- Never commit `.env`, credentials, or local database data. `.env.example` may contain placeholders only.
+- Preserve existing data and applied migrations. Add a new numbered SQL migration for every schema change.
+- Monetary values are integer paise; do not use floating point for allocations or balances.
+- Enforce authorization for every group scoped read and write. Use parameterized SQL and transactions for financial state changes.
+- Use built-in Node test tooling or project dependencies already present; run tests relevant to each change and report any environmental blockers accurately.

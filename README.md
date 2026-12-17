@@ -5,7 +5,7 @@ A hostel-oriented shared expense application for roommates, students, trips, mes
 ## Stack
 
 - Backend: Node.js, Express 5, MySQL 8.4, mysql2
-- Frontend: React and Vite planned; package setup is blocked because dependencies are not available in the local offline npm cache
+- Frontend: React 19 and Vite 8
 - Financial amounts: integer paise
 
 ## Prerequisites
@@ -21,7 +21,8 @@ A hostel-oriented shared expense application for roommates, students, trips, mes
 3. Start the database with `docker compose up -d db`.
 4. Apply schema migrations with `npm run db:migrate`.
 5. Start the API with `npm run dev`.
-6. Check liveness at `http://localhost:5000/api/health` and readiness at `http://localhost:5000/api/health/ready`.
+6. In another terminal, start the frontend with `npm run dev:web` (Vite proxies `/api` to the local backend).
+7. Check liveness at `http://localhost:5000/api/health` and readiness at `http://localhost:5000/api/health/ready`.
 
 Docker Compose publishes MySQL on host port 3307. Backend settings and defaults are described by `.env.example`.
 
@@ -32,6 +33,8 @@ Docker Compose publishes MySQL on host port 3307. Backend settings and defaults 
 - `npm run db:migrate` — apply pending SQL migrations
 - `npm test` — current automated tests
 - `npm run check` — JavaScript syntax checks
+- `npm run dev:web` — Vite development server
+- `npm run build:web` — production frontend build
 
 See [API](docs/API.md), [testing](docs/TESTING.md), and [deployment](docs/DEPLOYMENT.md).
 

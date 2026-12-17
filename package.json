@@ -9,7 +9,9 @@
     "start": "node backend/src/server.js",
     "db:migrate": "node backend/src/config/migrate.js",
     "test:watch": "node --test --watch",
-    "check": "node --check backend/src/server.js && node --check backend/src/app.js && node --check backend/src/config/env.js && node --check backend/src/config/migrate.js"
+    "check": "node --check backend/src/server.js && node --check backend/src/app.js && node --check backend/src/config/env.js && node --check backend/src/config/migrate.js",
+    "dev:web": "vite --config frontend/vite.config.js",
+    "build:web": "vite build --config frontend/vite.config.js"
   },
   "repository": {
     "type": "git",
@@ -31,6 +33,11 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
-    "mysql2": "^3.26.6"
+    "mysql2": "^3.26.6",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3"
+  },
+  "devDependencies": {
+    "vite": "^8.0.14"
   }
 }

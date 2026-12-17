@@ -1,11 +1,11 @@
 ﻿# ExpenseSplitter
 
-A hostel-oriented shared expense application for roommates, students, trips, mess groups and college clubs. Users will be able to track shared expenses, balances and manual settle-up plans. The repository currently contains the initial API foundation; account, group, expense and frontend features are still in progress.
+A hostel-oriented shared expense application for roommates, students, trips, mess groups and college clubs. The API now supports authentication, profiles, groups, member management, integer-paise expense splits, balances, debt plans, settlement requests and group activity. The React/Vite frontend is not installed yet.
 
 ## Stack
 
 - Backend: Node.js, Express 5, MySQL 8.4, mysql2
-- Frontend: planned React and Vite (not present yet)
+- Frontend: React and Vite planned; package setup is blocked because dependencies are not available in the local offline npm cache
 - Financial amounts: integer paise
 
 ## Prerequisites
@@ -37,7 +37,7 @@ See [API](docs/API.md), [testing](docs/TESTING.md), and [deployment](docs/DEPLOY
 
 ## Financial and payment rules
 
-Amounts will be stored as integer paise; split shares must equal the expense total. Deterministic rounding, balance, and settle-up rules are specified in [requirements](docs/REQUIREMENTS.md). UPI is planned as a user initiated payment intent with manual receiver confirmation; opening a UPI application is not evidence of payment.
+Amounts are stored as integer paise; split shares must equal the expense total. Deterministic rounding, balance, and settle-up rules are specified in [requirements](docs/REQUIREMENTS.md). Settlement requests can produce a UPI payment URI; QR rendering and external payment verification are not implemented. Receiver confirmation remains manual; opening a UPI application is not evidence of payment.
 
 ## Status
 

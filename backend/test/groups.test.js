@@ -33,3 +33,28 @@ test("group member routes validate IDs before querying the database", async () =
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 });
+
+test("settlement transitions and activity feeds reject malformed group IDs before database access", async () => {
+  const token = jwt.default.sign({ sub: "123" }, process.env.JWT_SECRET, { algorithm: "HS256", expiresIn: "1h", issuer: "expensesplitter", audience: "expensesplitter-api" });
+  const server = app.listen(0);
+  try {
+    for (const path of ["/api/groups/nope/settlements", "/api/groups/nope/activity"]) {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, { headers: { authorization: `Bearer ${token}` } });
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).error.code, "INVALID_GROUP_ID");
+    }
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test("expense routes enforce authentication before accessing group records", async () => {
+  const server = app.listen(0);
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/groups/1/expenses`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ description: "test", amountPaise: 100, splitType: "equal", participants: [{ userId: 1 }] }) });
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).error.code, "UNAUTHENTICATED");
+  } finally {
+    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  }
+});

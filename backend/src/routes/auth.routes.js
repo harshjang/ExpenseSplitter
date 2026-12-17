@@ -33,14 +33,20 @@ router.patch("/me", requireAuth, async (req, res) => {
   if (name !== undefined && (typeof name !== "string" || name.trim().length < 1 || name.trim().length > 100)) {
     return res.status(400).json({ success: false, error: { code: "INVALID_INPUT", message: "Name must contain 1 to 100 characters" } });
   }
-  if (upiId !== undefined && upiId !== null && (typeof upiId !== "string" || !/^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$/.test(upiId.trim()))) {
+  if (upiId !== undefined && upiId !== null && (typeof upiId !== "string" || upiId.trim().length > 100 || !/^[A-Za-z0-9._-]{2,64}@[A-Za-z0-9.-]{2,35}$/.test(upiId.trim()))) {
     return res.status(400).json({ success: false, error: { code: "INVALID_UPI_ID", message: "Enter a valid UPI ID" } });
   }
   const fields = [];
   const values = [];
   if (name !== undefined) { fields.push("name = ?"); values.push(name.trim()); }
   if (upiId !== undefined) { fields.push("upi_id = ?"); values.push(upiId === null ? null : upiId.trim()); }
-  if (fields.length) await pool.execute(`UPDATE users SET ${fields.join(", ")} WHERE id = ?`, [...values, req.auth.userId]);
+  if (fields.length) {
+    try { await pool.execute(`UPDATE users SET ${fields.join(", ")} WHERE id = ?`, [...values, req.auth.userId]); }
+    catch (error) {
+      if (error.code === "ER_DUP_ENTRY") return res.status(409).json({ success: false, error: { code: "UPI_ID_IN_USE", message: "That UPI ID is already linked to another account" } });
+      throw error;
+    }
+  }
   const [rows] = await pool.execute("SELECT id, name, email, upi_id, created_at FROM users WHERE id = ?", [req.auth.userId]);
   res.json({ success: true, data: { user: rows[0] } });
 });

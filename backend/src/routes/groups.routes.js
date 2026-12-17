@@ -1,9 +1,15 @@
 import { Router } from "express";
 import pool from "../config/database.js";
 import { requireAuth } from "../middleware/auth.js";
+import expensesRoutes from "./expenses.routes.js";
+import settlementsRoutes from "./settlements.routes.js";
+import { expenseTemplates } from "../services/expense-templates.service.js";
+import { recordActivity } from "../services/activity.service.js";
 
 const router = Router();
 router.use(requireAuth);
+router.use("/:groupId/expenses", expensesRoutes);
+router.use("/:groupId/settlements", settlementsRoutes);
 
 function validGroupId(value) {
   return typeof value === "string" && /^[1-9]\d*$/.test(value);
@@ -20,6 +26,7 @@ router.post("/", async (req, res) => {
     await connection.beginTransaction();
     const [group] = await connection.execute("INSERT INTO `groups` (name, description, created_by) VALUES (?, ?, ?)", [name, description?.trim() || null, req.auth.userId]);
     await connection.execute("INSERT INTO group_members (group_id, user_id, role) VALUES (?, ?, 'admin')", [group.insertId, req.auth.userId]);
+    await recordActivity(connection, { groupId: group.insertId, userId: req.auth.userId, action: "group.created", entityType: "group", entityId: group.insertId, after: { name } });
     await connection.commit();
     res.status(201).json({ success: true, data: { group: { id: String(group.insertId), name, description: description?.trim() || null, role: "admin" } } });
   } catch (error) {
@@ -34,6 +41,28 @@ router.get("/", async (req, res) => {
     [req.auth.userId],
   );
   res.json({ success: true, data: { groups: rows.map((row) => ({ ...row, id: String(row.id), created_by: String(row.created_by) })) } });
+});
+
+router.get("/:groupId/expense-templates", async (req, res) => {
+  if (!validGroupId(req.params.groupId)) return res.status(400).json({ success: false, error: { code: "INVALID_GROUP_ID", message: "Group ID must be a positive integer" } });
+  const [membership] = await pool.execute("SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?", [req.params.groupId, req.auth.userId]);
+  if (!membership.length) return res.status(404).json({ success: false, error: { code: "GROUP_NOT_FOUND", message: "Group not found" } });
+  res.json({ success: true, data: { templates: expenseTemplates } });
+});
+
+router.get("/:groupId/activity", async (req, res) => {
+  if (!validGroupId(req.params.groupId)) return res.status(400).json({ success: false, error: { code: "INVALID_GROUP_ID", message: "Group ID must be a positive integer" } });
+  const parsedLimit = Number(req.query.limit ?? 50);
+  if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100) return res.status(400).json({ success: false, error: { code: "INVALID_LIMIT", message: "Limit must be between 1 and 100" } });
+  const [rows] = await pool.execute(
+    "SELECT a.id, a.user_id, a.action, a.entity_type, a.entity_id, a.before_json, a.after_json, a.created_at FROM activity_log a INNER JOIN group_members gm ON gm.group_id = a.group_id AND gm.user_id = ? WHERE a.group_id = ? ORDER BY a.id DESC LIMIT ?",
+    [req.auth.userId, req.params.groupId, parsedLimit],
+  );
+  if (!rows.length) {
+    const [member] = await pool.execute("SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?", [req.params.groupId, req.auth.userId]);
+    if (!member.length) return res.status(404).json({ success: false, error: { code: "GROUP_NOT_FOUND", message: "Group not found" } });
+  }
+  res.json({ success: true, data: { activity: rows.map((row) => ({ ...row, id: String(row.id), user_id: row.user_id == null ? null : String(row.user_id), entity_id: row.entity_id == null ? null : String(row.entity_id) })) } });
 });
 
 router.get("/:groupId/members", async (req, res) => {
@@ -66,6 +95,7 @@ router.post("/:groupId/members", async (req, res) => {
       return res.status(404).json({ success: false, error: { code: "USER_NOT_FOUND", message: "No account was found for that email" } });
     }
     await connection.execute("INSERT INTO group_members (group_id, user_id, role) VALUES (?, ?, 'member')", [req.params.groupId, users[0].id]);
+    await recordActivity(connection, { groupId: req.params.groupId, userId: req.auth.userId, action: "member.added", entityType: "user", entityId: users[0].id, after: { role: "member" } });
     await connection.commit();
     res.status(201).json({ success: true, data: { member: { id: String(users[0].id), name: users[0].name, email: users[0].email, role: "member" } } });
   } catch (error) {

@@ -4,6 +4,7 @@ import pool from "../config/database.js";
 import { env } from "../config/env.js";
 
 const failure = (status, code, message) => Object.assign(new Error(message), { status, code });
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync("ExpenseSplitter login timing placeholder", 12);
 export const normalizeEmail = (email) => typeof email === "string" ? email.trim().toLowerCase() : "";
 
 export async function register(input = {}) {
@@ -29,7 +30,7 @@ export async function login(input = {}) {
   if (!email || typeof password !== "string") throw failure(400, "INVALID_INPUT", "Email and password are required");
   const [rows] = await pool.execute("SELECT id, name, email, password_hash FROM users WHERE email = ?", [email]);
   const user = rows[0];
-  const matches = await bcrypt.compare(password, user?.password_hash || "$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidinvalid");
+  const matches = await bcrypt.compare(password, user?.password_hash || DUMMY_PASSWORD_HASH);
   if (!user || !matches) throw failure(401, "INVALID_CREDENTIALS", "Email or password is incorrect");
   return issueSession({ id: user.id, name: user.name, email: user.email });
 }

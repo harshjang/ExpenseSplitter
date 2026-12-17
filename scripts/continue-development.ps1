@@ -76,9 +76,11 @@ Continue this repository's development using the current AGENTS.md and docs/PROG
             if ([IO.Path]::GetExtension($launcher) -eq '.ps1') {
                 $codexJs = Join-Path (Split-Path $launcher -Parent) 'node_modules\@openai\codex\bin\codex.js'
                 if (-not (Test-Path -LiteralPath $codexJs)) { throw "Codex entry point not found: $codexJs" }
-                $quotedArgs = @((ConvertTo-WindowsArgument $codexJs)) + $quotedArgs
-                $launcher = (Get-Command node.exe -ErrorAction Stop).Source
             }
+            else { $codexJs = $launcher }
+            $nodeRunner = Join-Path $PSScriptRoot 'invoke-codex-session.mjs'
+            $quotedArgs = @((ConvertTo-WindowsArgument $nodeRunner), (ConvertTo-WindowsArgument $codexJs)) + $quotedArgs
+            $launcher = (Get-Command node.exe -ErrorAction Stop).Source
             $process = Start-Process -FilePath $launcher -ArgumentList ($quotedArgs -join ' ') -WorkingDirectory $repo -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $stderr
             if (-not $process.WaitForExit($SessionMinutes * 60000)) {
                 Add-Content (Join-Path $log 'runner.log') "Session $session exceeded ${SessionMinutes} minutes; terminating Codex process."

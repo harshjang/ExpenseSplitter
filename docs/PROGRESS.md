@@ -6,6 +6,16 @@ Latest committed baseline before this QA follow-up: `7d6cc2e` (the local live-au
 
 ## Product experience upgrade (2026-12-18) — in progress
 
+### Milestone C — account recovery (implemented; core verification passed)
+
+- Added migration 004 for user-scoped reset records with unique SHA-256 token hashes, expiry and one-use state; no database has been reset or modified by the development workflow.
+- Added generic recovery-request responses, a shared 5-per-15-minute limiter, cryptographically random tokens, transactional replacement of older reset links, and transactional single-use password replacement. The password is hashed with bcrypt before persistence.
+- Added an isolated in-memory development mail outbox and registration/login password visibility and recovery UI. Production email delivery remains intentionally unavailable until a real transport is configured; configure `PASSWORD_RESET_BASE_URL` and a production email transport as a deployment prerequisite.
+- Isolated schema applied migrations 001–004. Unit/API passed 20 with 3 DB-only skips; auth integration passed 6/6 including hash-at-rest, generic existing/absent responses, reset success, second-use rejection and old-password rejection; finance integration passed 1/1.
+- Chromium browser-only project passed 4/4, including the four-user Hostel Room 204 balance and synthetic settlement flow. A full three-engine attempt initially lost the web server after an intermittent failed fetch during the hostel journey; a complete Chromium rerun passed. Firefox/WebKit must be rerun before final release verification.
+- `npm run check`, `npm run build:web` and `npm test` pass. Production email transport is intentionally not included: deployment must configure a production mail transport and `PASSWORD_RESET_BASE_URL`; development uses only an in-memory outbox.
+- Next action: commit this verified recovery milestone with its isolated-schema and Chromium evidence, then implement the installable PWA. Cross-browser regression remains open and will be retried during final verification.
+
 ### Milestone A — regression stabilization (verified)
 
 - Re-ran `scripts/verify-isolated-db.ps1` against a disposable tmpfs MySQL 8.4 schema on loopback port 3310. Both migrations applied; unit/API mode passed 20 with 2 DB-only skips; auth passed 5/5; finance passed 1/1.

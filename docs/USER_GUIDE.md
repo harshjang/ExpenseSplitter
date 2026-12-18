@@ -116,9 +116,11 @@ Never mark a payment confirmed unless it was actually received. QA walkthroughs 
 
 ## Profile, activity and navigation
 
-- **Profile and UPI details:** edit the display name and UPI ID. Leave the UPI ID blank to clear it.
-- **Activity:** the activity panel shows recent group events, including expense and settlement changes.
-- **Navigation:** use the group list in the sidebar to switch groups. The top bar identifies the active group. Sign out is in the sidebar footer.
+- **Profile and UPI details:** use **Profile & settings** in the section navigation to edit the display name and UPI ID. Leave the UPI ID blank to clear it.
+- **Personal overview:** see owed and receivable totals and pending settlements across your groups. The group list shows each balance separately; amounts are not netted between groups.
+- **Activity:** contextual entries show the actor, action and amount when available.
+- **Navigation:** use the app section navigation or group cards to move around. On phones the section navigation stays at the bottom. Use the prominent **Add expense** action to jump to the form.
+- Expense history supports text search and group-authorized CSV export. Categories, date and optional notes are saved with an expense. Analytics are group-specific and exclude settlement transfers.
 - On narrower screens, the layout reflows; the amount field requests a decimal keyboard on compatible mobile browsers.
 
 ![Mobile dashboard](screenshots/ux-mobile-dashboard.png)
@@ -141,7 +143,7 @@ Never mark a payment confirmed unless it was actually received. QA walkthroughs 
 
 **Can I recover a forgotten password?** Password recovery is not currently available. There is no password-reset email or recovery flow in this local app.
 
-**Where are receipts, invitations, reminders or monthly reports?** These are not implemented today; see the prioritized proposals in [the UX audit](UX_AUDIT.md).
+**Where are invitations or password recovery?** Secure invitation links and password recovery remain in progress and are not available yet. Group analytics are available from the section navigation.
 
 ![Profile details](screenshots/ux-profile-details.png)
 

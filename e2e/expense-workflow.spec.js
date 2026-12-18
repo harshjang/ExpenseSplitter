@@ -29,13 +29,13 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
   await page.getByPlaceholder("e.g. Block C flatmates").fill(`Demo ${stamp.slice(0, 6)}`);
   await expect(page.getByLabel("Group description (optional)")).toBeVisible();
   await page.getByRole("button", { name: /Create group/ }).click();
-  await expect(page.getByRole("heading", { name: /Demo/ })).toBeVisible();
-  const groupName = await page.locator(".heading-row h1").innerText();
+  await expect(page.locator("#group-details h1")).toContainText("Demo");
+  const groupName = await page.locator("#group-details h1").innerText();
   await page.getByPlaceholder("their@email.com").fill(member.email);
   await page.getByRole("button", { name: "Add member" }).click();
   await expect(page.getByText(member.email)).toBeVisible();
 
-  await page.locator(".profile-settings summary").click();
+  await page.locator("#profile").scrollIntoViewIfNeeded();
   await page.getByLabel("UPI ID").fill(`receiver${stamp.slice(0, 8)}@bank`);
   await page.getByRole("button", { name: "Save", exact: true }).click();
 
@@ -43,21 +43,21 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
   const amount = page.locator('input[name="amount"]');
   await description.fill("Equal demo meal"); await amount.fill("101.01");
   await page.getByRole("button", { name: "Add expense" }).click();
-  await expect(page.getByText("Equal demo meal")).toBeVisible();
+  await expect(page.locator("#expenses").getByText("Equal demo meal", { exact: true })).toBeVisible();
 
   await page.locator('select[name="splitType"]').selectOption("exact");
   await description.fill("Exact demo bill"); await amount.fill("100.00");
   await page.getByLabel("Demo Owner share amount in rupees").fill("60.00");
   await page.getByLabel("Demo Member share amount in rupees").fill("40.00");
   await page.getByRole("button", { name: "Add expense" }).click();
-  await expect(page.getByText("Exact demo bill")).toBeVisible();
+  await expect(page.locator("#expenses").getByText("Exact demo bill", { exact: true })).toBeVisible();
 
   await page.locator('select[name="splitType"]').selectOption("percentage");
   await description.fill("Percent demo bill"); await amount.fill("99.99");
   await page.getByLabel("Demo Owner share percentage").fill("25.00");
   await page.getByLabel("Demo Member share percentage").fill("75.00");
   await page.getByRole("button", { name: "Add expense" }).click();
-  await expect(page.getByText("Percent demo bill")).toBeVisible();
+  await expect(page.locator("#expenses").getByText("Percent demo bill", { exact: true })).toBeVisible();
 
   await page.locator('select[aria-label="Expense template"]').selectOption({ label: "Groceries" });
   await amount.fill("80.00");
@@ -76,7 +76,7 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
   await page.locator(".expense-row").filter({ hasText: "Shared groceries" }).getByRole("button", { name: "Remove" }).click();
   await expect(page.locator(".expense-row").filter({ hasText: "Groceries" })).toHaveCount(0);
 
-  await expect(page.getByText("Settle up", { exact: true })).toBeVisible();
+  await expect(page.locator("#settle-up h2")).toHaveText("Settle up");
   await mkdir("docs/screenshots", { recursive: true });
   await page.evaluate(() => window.scrollTo(0, 0));
   if (browserName === "chromium") {
@@ -93,14 +93,14 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
   await page.getByLabel("EMAIL ADDRESS").fill(member.email);
   await page.getByLabel("PASSWORD").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("Exact demo bill")).toBeVisible();
+  await expect(page.locator("#expenses").getByText("Exact demo bill", { exact: true })).toBeVisible();
   const requestButton = page.getByRole("button", { name: "Request settle-up" }).first();
   await expect(requestButton).toBeVisible();
   await requestButton.click();
-  await expect(page.getByText(/requested/)).toBeVisible();
+  await expect(page.getByText("Awaiting confirmation")).toBeVisible();
   await page.getByRole("button", { name: "Show payment QR" }).click();
   await expect(page.getByRole("img", { name: "UPI payment QR code" })).toBeVisible();
-  await expect(page.getByText("Confirm the payment here after it completes.")).toBeVisible();
+  await expect(page.getByText("Opening a payment app does not confirm this payment.")).toBeVisible();
   if (browserName === "chromium") {
     const paymentA11y = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(paymentA11y.violations, JSON.stringify(paymentA11y.violations, null, 2)).toEqual([]);
@@ -109,7 +109,7 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
   await page.getByRole("button", { name: "Cancel request" }).click();
   await expect(page.getByText("Settlement request cancelled.")).toBeVisible();
   await page.getByRole("button", { name: "Request settle-up" }).click();
-  await expect(page.getByText(/requested/)).toBeVisible();
+  await expect(page.getByText("Awaiting confirmation")).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).last().click();
   await page.getByLabel("EMAIL ADDRESS").fill(owner.email);

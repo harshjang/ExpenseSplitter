@@ -145,7 +145,7 @@ test("four-user hostel group, expense and settlement journey", async ({ page, br
   await expect(rahulPage.getByRole("alert")).toContainText("sum to 10000 basis points");
   await rahulPage.getByLabel("Harsh share percentage").fill("40.00");
   await rahulPage.getByRole("button", { name: "Add expense" }).click();
-  await expect(rahulPage.getByText("Cab Ride", { exact: true })).toBeVisible();
+  await expect(rahulPage.locator("#expenses").getByText("Cab Ride", { exact: true })).toBeVisible();
   await expect(rahulPage.getByRole("alert")).toHaveCount(0);
   await expect(rahulPage.locator(".person-row").filter({ hasText: "Harsh" })).toContainText("₹460.00");
   await expect(rahulPage.locator(".person-row").filter({ hasText: "Aman" })).toContainText("₹120.00");
@@ -154,14 +154,14 @@ test("four-user hostel group, expense and settlement journey", async ({ page, br
   await shot(rahulPage, "ux-financial-summary", browserName);
   const dashboardA11y = await new AxeBuilder({ page: rahulPage }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(dashboardA11y.violations).toEqual([]);
-  await expect(rahulPage.getByText("expense created", { exact: false }).first()).toBeVisible();
+  await expect(rahulPage.getByText(/added Cab Ride/).first()).toBeVisible();
 
   // Templates, edit/delete, and paise rounding can be exercised without changing the three expected expenses.
   await rahulPage.locator('select[aria-label="Expense template"]').selectOption({ label: "Groceries" });
   await expect(rahulPage.getByRole("textbox", { name: "WHAT WAS IT?" })).toHaveValue("Shared groceries");
   await rahulPage.locator('input[name="amount"]').fill("80.00");
   await rahulPage.getByRole("button", { name: "Add expense" }).click();
-  await expect(rahulPage.getByText("Shared groceries", { exact: true })).toBeVisible();
+  await expect(rahulPage.locator("#expenses").getByText("Shared groceries", { exact: true })).toBeVisible();
   const templateRow = rahulPage.locator(".expense-row").filter({ hasText: "Shared groceries" });
   await templateRow.getByRole("button", { name: "Edit" }).click();
   await rahulPage.locator('input[name="amount"]').fill("81.00");
@@ -202,10 +202,10 @@ test("four-user hostel group, expense and settlement journey", async ({ page, br
   const requestSettlement = paymentRow.getByRole("button", { name: "Request settle-up" });
   await requestSettlement.dblclick();
   await expect(paymentRow.getByRole("button", { name: "Sending…" })).toBeDisabled();
-  await expect(priyaPage.getByText("₹460.00 requested")).toBeVisible();
+  await expect(priyaPage.getByText("Awaiting confirmation")).toBeVisible();
   await shot(priyaPage, "ux-settlement-pending", browserName);
   await priyaPage.unroute("**/api/groups/*/settlements");
-  await page.locator(".profile-settings summary").click();
+  await page.locator("#profile").scrollIntoViewIfNeeded();
   await expect(page.getByLabel("Display name")).toHaveValue("Harsh");
   await shot(page, "ux-profile-details", browserName);
   await page.getByLabel("Display name").fill("Harsh R");
@@ -223,7 +223,7 @@ test("four-user hostel group, expense and settlement journey", async ({ page, br
   await priyaPage.getByRole("button", { name: "Cancel request" }).click();
   await expect(priyaPage.getByText("Settlement request cancelled.")).toBeVisible();
   await paymentRow.getByRole("button", { name: "Request settle-up" }).click();
-  await expect(priyaPage.getByText("₹460.00 requested")).toBeVisible();
+  await expect(priyaPage.getByText("Awaiting confirmation")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: /Confirm/ })).toBeVisible();
   await page.getByRole("button", { name: /Confirm/ }).click();
@@ -232,7 +232,7 @@ test("four-user hostel group, expense and settlement journey", async ({ page, br
   await expect(page.locator(".person-row").filter({ hasText: "Aman" })).toContainText("₹120.00");
   await expect(page.locator(".person-row").filter({ hasText: "Rahul" })).toContainText("₹30.00");
   await expect(page.locator(".person-row").filter({ hasText: "Priya" })).toContainText("-₹150.00");
-  await expect(page.getByText("settlement confirmed", { exact: false }).first()).toBeVisible();
+  await expect(page.locator("#activity").getByText(/confirmed/).first()).toBeVisible();
 
   // Mobile, tablet, and desktop layout plus keyboard-friendly decimal amount input.
   await page.setViewportSize({ width: 390, height: 844 });

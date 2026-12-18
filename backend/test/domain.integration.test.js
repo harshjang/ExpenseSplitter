@@ -94,14 +94,21 @@ test("isolated group finance flow: authorization, splits, edits, balances, settl
   const ids = groupMembers.payload.data.members.map((item) => item.id);
   assert.equal(ids.length, 3);
 
-  const equal = await call(`/api/groups/${groupId}/expenses`, { token: owner.token, method: "POST", body: { description: "Equal test", amountPaise: "101", splitType: "equal", participants: ids.map((userId) => ({ userId })) } });
+  const equal = await call(`/api/groups/${groupId}/expenses`, { token: owner.token, method: "POST", body: { description: "Equal test", amountPaise: "101", splitType: "equal", participants: ids.map((userId) => ({ userId })), category: "groceries", notes: "Synthetic note", expenseDate: "2026-12-17" } });
   assert.equal(equal.status, 201);
   assert.equal(equal.payload.data.expense.shares.reduce((sum, item) => sum + BigInt(item.sharePaise), 0n), 101n);
   assert.deepEqual(equal.payload.data.expense.shares.map((item) => item.sharePaise), ["34", "34", "33"]);
+  assert.equal((await call(`/api/groups/${groupId}/expenses`, { token: owner.token, method: "POST", body: { description: "Bad date", amountPaise: "1", splitType: "equal", participants: [{ userId: ids[0] }], expenseDate: "2026-02-31" } })).status, 400);
+  assert.equal((await call(`/api/groups/${groupId}/expenses`, { token: owner.token, method: "POST", body: { description: "Bad category", amountPaise: "1", splitType: "equal", participants: [{ userId: ids[0] }], category: "secret" } })).status, 400);
 
-  const exact = await call(`/api/groups/${groupId}/expenses`, { token: owner.token, method: "POST", body: { description: "Exact test", amountPaise: "1000", splitType: "exact", participants: [{ userId: ids[0], weight: "0" }, { userId: ids[1], weight: "750" }, { userId: ids[2], weight: "250" }] } });
+  const exact = await call(`/api/groups/${groupId}/expenses`, { token: owner.token, method: "POST", body: { description: "Exact test", amountPaise: "1000", splitType: "exact", participants: [{ userId: ids[0], weight: "0" }, { userId: ids[1], weight: "750" }, { userId: ids[2], weight: "250" }], category: "groceries", notes: "Kitchen restock", expenseDate: "2026-12-17" } });
   assert.equal(exact.status, 201);
   assert.deepEqual(exact.payload.data.expense.shares.map((item) => item.sharePaise), ["0", "750", "250"]);
+  const exactListed = await call(`/api/groups/${groupId}/expenses`, { token: owner.token });
+  const savedExact = exactListed.payload.data.expenses.find((item) => item.description === "Exact test");
+  assert.equal(savedExact.category, "groceries");
+  assert.equal(savedExact.notes, "Kitchen restock");
+  assert.equal(savedExact.expense_date, "2026-12-17");
 
   const percentage = await call(`/api/groups/${groupId}/expenses`, { token: owner.token, method: "POST", body: { description: "Percentage test", amountPaise: "1001", splitType: "percentage", participants: [{ userId: ids[0], weight: 3333 }, { userId: ids[1], weight: 3333 }, { userId: ids[2], weight: 3334 }] } });
   assert.equal(percentage.status, 201);
@@ -131,6 +138,19 @@ test("isolated group finance flow: authorization, splits, edits, balances, settl
   assert.equal(deleted.status, 200);
   const listed = await call(`/api/groups/${groupId}/expenses`, { token: owner.token });
   assert.ok(!listed.payload.data.expenses.some((item) => item.id === equal.payload.data.expense.id));
+
+  const analytics = await call(`/api/groups/${groupId}/analytics?month=2026-12`, { token: owner.token });
+  assert.equal(analytics.status, 200);
+  assert.ok(analytics.payload.data.categories.some((row) => row.category === "groceries"));
+  assert.equal(analytics.payload.data.contributions.length, 3);
+  assert.equal(analytics.payload.data.shares.length, 3);
+  assert.equal((await call(`/api/groups/${groupId}/analytics?month=December`, { token: owner.token })).status, 400);
+  assert.equal((await call(`/api/groups/${groupId}/analytics`, { token: outsider.token })).status, 404);
+  const csvResponse = await fetch(`${base}/api/groups/${groupId}/expenses/export.csv`, { headers: { authorization: `Bearer ${owner.token}` } });
+  assert.equal(csvResponse.status, 200);
+  assert.match(await csvResponse.text(), /Description,Amount \(paise\),Category,Notes,Date,Split type,Paid by/);
+  const deniedCsv = await fetch(`${base}/api/groups/${groupId}/expenses/export.csv`, { headers: { authorization: `Bearer ${outsider.token}` } });
+  assert.equal(deniedCsv.status, 404);
 
   const beforeConcurrent = await call(`/api/groups/${groupId}/expenses/balances`, { token: owner.token });
   const sumBefore = beforeConcurrent.payload.data.balances.reduce((sum, item) => sum + BigInt(item.netPaise), 0n);

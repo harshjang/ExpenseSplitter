@@ -10,11 +10,39 @@ const router = Router({ mergeParams: true });
 router.use(requireAuth);
 const validId = (value) => typeof value === "string" && /^[1-9]\d*$/.test(value);
 const invalid = (code, message) => ({ success: false, error: { code, message } });
+const categories = new Set(["food", "groceries", "transport", "utilities", "rent", "entertainment", "household", "other"]);
+function validExpenseDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+router.get("/export.csv", async (req, res) => {
+  if (!validId(req.params.groupId)) return res.status(400).json(invalid("INVALID_GROUP_ID", "Group ID must be a positive integer"));
+  const [rows] = await pool.execute(
+    "SELECT e.description, e.amount_paise, e.category, e.notes, e.expense_date, e.split_type, payer.name AS payer_name FROM expenses e INNER JOIN group_members mine ON mine.group_id = e.group_id AND mine.user_id = ? INNER JOIN users payer ON payer.id = e.paid_by WHERE e.group_id = ? AND e.deleted_at IS NULL ORDER BY e.expense_date, e.id",
+    [req.auth.userId, req.params.groupId],
+  );
+  if (!rows.length) {
+    const [member] = await pool.execute("SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?", [req.params.groupId, req.auth.userId]);
+    if (!member.length) return res.status(404).json(invalid("GROUP_NOT_FOUND", "Group not found"));
+  }
+  const quote = (value) => {
+    let cell = String(value ?? "");
+    if (/^[\s\u0000-\u001f]*[=+@-]/.test(cell)) cell = `'${cell}`;
+    return `"${cell.replaceAll('"', '""')}"`;
+  };
+  const csv = ["Description,Amount (paise),Category,Notes,Date,Split type,Paid by", ...rows.map((row) => [row.description, String(row.amount_paise), row.category, row.notes, new Date(row.expense_date).toISOString().slice(0, 10), row.split_type, row.payer_name].map(quote).join(","))].join("\r\n");
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="expenses-group-${req.params.groupId}.csv"`);
+  res.send(`\uFEFF${csv}`);
+});
 
 router.get("/", async (req, res) => {
   if (!validId(req.params.groupId)) return res.status(400).json(invalid("INVALID_GROUP_ID", "Group ID must be a positive integer"));
   const [rows] = await pool.execute(
-    "SELECT e.id, e.paid_by, e.created_by, e.description, e.amount_paise, e.split_type, e.template_key, e.expense_date, e.created_at FROM expenses e INNER JOIN group_members gm ON gm.group_id = e.group_id AND gm.user_id = ? WHERE e.group_id = ? AND e.deleted_at IS NULL ORDER BY e.expense_date DESC, e.id DESC",
+    "SELECT e.id, e.paid_by, e.created_by, e.description, e.amount_paise, e.split_type, e.template_key, e.category, e.notes, DATE_FORMAT(e.expense_date, '%Y-%m-%d') AS expense_date, e.created_at FROM expenses e INNER JOIN group_members gm ON gm.group_id = e.group_id AND gm.user_id = ? WHERE e.group_id = ? AND e.deleted_at IS NULL ORDER BY e.expense_date DESC, e.id DESC",
     [req.auth.userId, req.params.groupId],
   );
   if (!rows.length) {
@@ -37,6 +65,10 @@ router.patch("/:expenseId", async (req, res) => {
   if (body.templateKey != null && !template) return res.status(400).json(invalid("INVALID_TEMPLATE", "Choose a supported expense template"));
   const description = (typeof body.description === "string" ? body.description.trim() : "") || template?.description || "";
   const payerId = body.paidBy == null ? String(req.auth.userId) : String(body.paidBy);
+  const category = body.category == null ? "other" : typeof body.category === "string" && categories.has(body.category) ? body.category : undefined;
+  const notes = body.notes == null ? null : typeof body.notes === "string" && body.notes.trim().length <= 1000 ? body.notes.trim() || null : undefined;
+  const expenseDate = body.expenseDate == null ? null : validExpenseDate(body.expenseDate) ? body.expenseDate : undefined;
+  if (category === undefined || notes === undefined || expenseDate === undefined) return res.status(400).json(invalid("INVALID_EXPENSE_DETAILS", "Choose a supported category, provide notes up to 1,000 characters, and enter a valid date"));
   if (!description || description.length > 255 || !validId(payerId)) return res.status(400).json(invalid("INVALID_EXPENSE", "Description and a valid payer are required"));
   let shares;
   try { shares = calculateShares({ amountPaise: body.amountPaise, splitType: body.splitType, participants: body.participants }); }
@@ -46,7 +78,7 @@ router.patch("/:expenseId", async (req, res) => {
   try {
     await connection.beginTransaction();
     const [rows] = await connection.execute(
-      "SELECT e.id, e.created_by, e.description, e.amount_paise, e.split_type, e.paid_by, e.template_key, gm.role FROM expenses e INNER JOIN group_members gm ON gm.group_id = e.group_id AND gm.user_id = ? WHERE e.id = ? AND e.group_id = ? AND e.deleted_at IS NULL FOR UPDATE",
+      "SELECT e.id, e.created_by, e.description, e.amount_paise, e.split_type, e.paid_by, e.template_key, e.category, e.notes, e.expense_date, gm.role FROM expenses e INNER JOIN group_members gm ON gm.group_id = e.group_id AND gm.user_id = ? WHERE e.id = ? AND e.group_id = ? AND e.deleted_at IS NULL FOR UPDATE",
       [req.auth.userId, req.params.expenseId, req.params.groupId],
     );
     if (!rows.length) {
@@ -73,18 +105,18 @@ router.patch("/:expenseId", async (req, res) => {
     const [previousSplits] = await connection.execute("SELECT user_id, share_paise FROM splits WHERE expense_id = ? ORDER BY user_id FOR UPDATE", [req.params.expenseId]);
     const before = {
       description: existing.description, amountPaise: String(existing.amount_paise), splitType: existing.split_type,
-      paidBy: String(existing.paid_by), templateKey: existing.template_key,
+      paidBy: String(existing.paid_by), templateKey: existing.template_key, category: existing.category, notes: existing.notes,
       splits: previousSplits.map((split) => ({ userId: String(split.user_id), sharePaise: String(split.share_paise) })),
     };
     await connection.execute(
-      "UPDATE expenses SET paid_by = ?, description = ?, amount_paise = ?, split_type = ?, template_key = ? WHERE id = ? AND group_id = ?",
-      [payerId, description, String(body.amountPaise), body.splitType, template?.key || null, req.params.expenseId, req.params.groupId],
+      "UPDATE expenses SET paid_by = ?, description = ?, amount_paise = ?, split_type = ?, template_key = ?, category = ?, notes = ?, expense_date = COALESCE(?, expense_date) WHERE id = ? AND group_id = ?",
+      [payerId, description, String(body.amountPaise), body.splitType, template?.key || null, category, notes, expenseDate, req.params.expenseId, req.params.groupId],
     );
     await connection.execute("DELETE FROM splits WHERE expense_id = ?", [req.params.expenseId]);
     for (const share of shares) {
       await connection.execute("INSERT INTO splits (expense_id, user_id, share_paise) VALUES (?, ?, ?)", [req.params.expenseId, share.userId, share.sharePaise]);
     }
-    await recordActivity(connection, { groupId: req.params.groupId, userId: req.auth.userId, action: "expense.updated", entityType: "expense", entityId: req.params.expenseId, before, after: { description, amountPaise: String(body.amountPaise), splitType: body.splitType, paidBy: payerId, templateKey: template?.key || null, splits: shares } });
+    await recordActivity(connection, { groupId: req.params.groupId, userId: req.auth.userId, action: "expense.updated", entityType: "expense", entityId: req.params.expenseId, before, after: { description, amountPaise: String(body.amountPaise), splitType: body.splitType, paidBy: payerId, templateKey: template?.key || null, category, notes, splits: shares } });
     await connection.commit();
     res.json({ success: true, data: { expense: { id: String(req.params.expenseId), groupId: req.params.groupId, description, amountPaise: String(body.amountPaise), splitType: body.splitType, paidBy: payerId, templateKey: template?.key || null, shares } } });
   } catch (error) {
@@ -99,7 +131,11 @@ router.post("/", async (req, res) => {
   const template = body.templateKey == null ? null : findExpenseTemplate(body.templateKey);
   if (body.templateKey != null && !template) return res.status(400).json(invalid("INVALID_TEMPLATE", "Choose a supported expense template"));
   const description = (typeof body.description === "string" ? body.description.trim() : "") || template?.description || "";
-  const payerId = body.paidBy == null ? req.auth.userId : String(body.paidBy);
+  const payerId = body.paidBy == null ? String(req.auth.userId) : String(body.paidBy);
+  const category = body.category == null ? "other" : typeof body.category === "string" && categories.has(body.category) ? body.category : undefined;
+  const notes = body.notes == null ? null : typeof body.notes === "string" && body.notes.trim().length <= 1000 ? body.notes.trim() || null : undefined;
+  const expenseDate = body.expenseDate == null ? null : validExpenseDate(body.expenseDate) ? body.expenseDate : undefined;
+  if (category === undefined || notes === undefined || expenseDate === undefined) return res.status(400).json(invalid("INVALID_EXPENSE_DETAILS", "Choose a supported category, provide notes up to 1,000 characters, and enter a valid date"));
   if (!description || description.length > 255 || !validId(payerId)) return res.status(400).json(invalid("INVALID_EXPENSE", "Description and a valid payer are required"));
   let shares;
   try { shares = calculateShares({ amountPaise: body.amountPaise, splitType: body.splitType, participants: body.participants }); }
@@ -120,13 +156,13 @@ router.post("/", async (req, res) => {
       return res.status(400).json(invalid("INVALID_PARTICIPANT", "Payer and split participants must be group members"));
     }
     const [created] = await connection.execute(
-      "INSERT INTO expenses (group_id, paid_by, created_by, description, amount_paise, split_type, template_key) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      [req.params.groupId, payerId, req.auth.userId, description, String(body.amountPaise), body.splitType, template?.key || null],
+      "INSERT INTO expenses (group_id, paid_by, created_by, description, amount_paise, split_type, template_key, category, notes, expense_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))",
+      [req.params.groupId, payerId, req.auth.userId, description, String(body.amountPaise), body.splitType, template?.key || null, category, notes, expenseDate],
     );
     for (const share of shares) {
       await connection.execute("INSERT INTO splits (expense_id, user_id, share_paise) VALUES (?, ?, ?)", [created.insertId, share.userId, share.sharePaise]);
     }
-    await recordActivity(connection, { groupId: req.params.groupId, userId: req.auth.userId, action: "expense.created", entityType: "expense", entityId: created.insertId, after: { description, amountPaise: String(body.amountPaise), splitType: body.splitType, paidBy: payerId } });
+    await recordActivity(connection, { groupId: req.params.groupId, userId: req.auth.userId, action: "expense.created", entityType: "expense", entityId: created.insertId, after: { description, amountPaise: String(body.amountPaise), splitType: body.splitType, paidBy: payerId, category, notes } });
     await connection.commit();
     res.status(201).json({ success: true, data: { expense: { id: String(created.insertId), groupId: req.params.groupId, paidBy: payerId, createdBy: String(req.auth.userId), description, amountPaise: String(body.amountPaise), splitType: body.splitType, shares } } });
   } catch (error) {

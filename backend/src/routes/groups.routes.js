@@ -50,6 +50,21 @@ router.get("/:groupId/expense-templates", async (req, res) => {
   res.json({ success: true, data: { templates: expenseTemplates } });
 });
 
+router.get("/:groupId/analytics", async (req, res) => {
+  if (!validGroupId(req.params.groupId)) return res.status(400).json({ success: false, error: { code: "INVALID_GROUP_ID", message: "Group ID must be a positive integer" } });
+  const [member] = await pool.execute("SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?", [req.params.groupId, req.auth.userId]);
+  if (!member.length) return res.status(404).json({ success: false, error: { code: "GROUP_NOT_FOUND", message: "Group not found" } });
+  const month = req.query.month == null ? null : String(req.query.month);
+  if (month !== null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return res.status(400).json({ success: false, error: { code: "INVALID_MONTH", message: "Month must use YYYY-MM format" } });
+  const dateFilter = month ? " AND DATE_FORMAT(e.expense_date, '%Y-%m') = ?" : "";
+  const queryParams = month ? [req.params.groupId, month] : [req.params.groupId];
+  const [monthly] = await pool.execute(`SELECT DATE_FORMAT(e.expense_date, '%Y-%m') AS month, SUM(e.amount_paise) AS amount_paise, COUNT(*) AS expense_count FROM expenses e WHERE e.group_id = ? AND e.deleted_at IS NULL${dateFilter} GROUP BY DATE_FORMAT(e.expense_date, '%Y-%m') ORDER BY month DESC LIMIT 24`, queryParams);
+  const [categories] = await pool.execute(`SELECT e.category, SUM(e.amount_paise) AS amount_paise, COUNT(*) AS expense_count FROM expenses e WHERE e.group_id = ? AND e.deleted_at IS NULL${dateFilter} GROUP BY e.category ORDER BY amount_paise DESC`, queryParams);
+  const [contributions] = await pool.execute(`SELECT u.id AS user_id, u.name, COALESCE(SUM(e.amount_paise), 0) AS amount_paise, COUNT(e.id) AS expense_count FROM group_members gm INNER JOIN users u ON u.id = gm.user_id LEFT JOIN expenses e ON e.group_id = gm.group_id AND e.paid_by = gm.user_id AND e.deleted_at IS NULL${dateFilter} WHERE gm.group_id = ? GROUP BY u.id, u.name ORDER BY u.id`, month ? [month, req.params.groupId] : [req.params.groupId]);
+  const [shares] = await pool.execute(`SELECT u.id AS user_id, u.name, COALESCE(SUM(s.share_paise), 0) AS amount_paise FROM group_members gm INNER JOIN users u ON u.id = gm.user_id LEFT JOIN expenses e ON e.group_id = gm.group_id AND e.deleted_at IS NULL${dateFilter} LEFT JOIN splits s ON s.expense_id = e.id AND s.user_id = gm.user_id WHERE gm.group_id = ? GROUP BY u.id, u.name ORDER BY u.id`, month ? [month, req.params.groupId] : [req.params.groupId]);
+  res.json({ success: true, data: { monthly: monthly.map((row) => ({ ...row, amount_paise: String(row.amount_paise || 0), expense_count: Number(row.expense_count) })), categories: categories.map((row) => ({ ...row, amount_paise: String(row.amount_paise || 0), expense_count: Number(row.expense_count) })), contributions: contributions.map((row) => ({ ...row, user_id: String(row.user_id), amount_paise: String(row.amount_paise || 0), expense_count: Number(row.expense_count) })), shares: shares.map((row) => ({ ...row, user_id: String(row.user_id), amount_paise: String(row.amount_paise || 0) })) } });
+});
+
 router.get("/:groupId/activity", async (req, res) => {
   if (!validGroupId(req.params.groupId)) return res.status(400).json({ success: false, error: { code: "INVALID_GROUP_ID", message: "Group ID must be a positive integer" } });
   const parsedLimit = Number(req.query.limit ?? 50);

@@ -6,7 +6,7 @@ import { requireAuth } from "../middleware/auth.js";
 import { env } from "../config/env.js";
 
 const router = Router();
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.authRateLimit, standardHeaders: "draft-8", legacyHeaders: false, message: { success: false, error: { code: "RATE_LIMITED", message: "Too many authentication attempts. Try again later." } } });
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: env.authRateLimit, standardHeaders: "draft-8", legacyHeaders: false, message: { success: false, error: { code: "RATE_LIMITED", message: "Too many sign-in or registration attempts from this network. Wait 15 minutes before trying again. The limit helps protect every account." } } });
 
 router.post("/register", authLimiter, async (req, res) => {
   const result = await register(req.body);

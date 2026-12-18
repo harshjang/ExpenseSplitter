@@ -4,6 +4,18 @@ Date: 2026-12-17
 Branch: `feat/backend-foundation`
 Latest committed baseline before this QA follow-up: `7d6cc2e` (the local live-auth repair based on release candidate `e2bc50d`)
 
+## Product experience upgrade (2026-12-18) — in progress
+
+- Added a responsive section navigation and personal overview. Cross-group totals are shown as separate owed/receivable totals; each group's balance and pending count remains separately visible.
+- Improved settlement cards and history with payer, receiver, amount, pending/confirmed/cancelled state, and timestamps. The UI only says settled up when all group balances are zero and there are no pending requests. Receiver confirmation remains manual.
+- Exposed profile settings as an independently reachable, visible panel; improved small text, contrast, touch targets and sidebar scrolling. Activity feed entries include actors, action and amounts where data is available. Auth throttling explains the existing 15-minute window without changing the limit.
+- Added payer and participant selection, category, date, notes, and integer-paise equal/exact/percentage previews. Added group-scoped expense filtering and CSV export. Migration `002_expense_details.sql` adds category/notes and an analytics index; it preserves existing expense rows and uses the existing expense date.
+- Added authorized group analytics for monthly spending, categories, paid contributions and shares. Settlement transfers are excluded from spend totals.
+- Added integration assertions for date/category validation, saved details, analytics authorization, and CSV authorization.
+- Browser selector fixes follow the new overview/activity/navigation structure. The last isolated run passed expense workflow in Chromium and Firefox and the four-user Hostel Room 204 flow in Chromium, but later reruns still found additional duplicate-text selectors and a WebKit server disconnect. The complete three-engine suite is **not yet verified**.
+- Isolated migration/auth/finance verification passed (migration 001/002; auth 5/5; finance 1/1) on prior run. Unit suite is 20 pass/2 DB-only skips. Full verification is pending after final selector cleanup. The temporary test port 3308 was occupied; `verify-isolated-db.ps1` now accepts `EXPENSESPLITTER_TEST_DB_PORT` and defaults to 3310. Test storage remains tmpfs-only.
+- Outstanding phases still include secure invitations, password recovery, PWA, complete browser/accessibility/security regression and documentation closure. Do not describe this upgrade as complete.
+
 ## Implemented
 
 - Authentication/profile APIs, group membership and authorization, integer-paise equal/exact/percentage splits, expenses and transactional edit/soft-delete, balances/debt plan, settlements, UPI intent/QR, templates and activity history.

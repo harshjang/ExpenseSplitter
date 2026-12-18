@@ -127,6 +127,19 @@ Never mark a payment confirmed unless it was actually received. QA walkthroughs 
 
 ![Mobile dashboard](screenshots/ux-mobile-dashboard.png)
 
+## Group invitations
+
+1. A group administrator opens the group’s invitation panel and chooses **Create invitation** with an expiry.
+2. Copy the link or show its QR code. The **Share with WhatsApp** control opens a prefilled message only after you choose it; the app does not read contacts or send messages automatically.
+3. The invited person opens the link, signs in or registers, then chooses **Accept invitation**. Registration alone does not join the group.
+4. Administrators can revoke an invitation. Expired or revoked links stop working, and existing group members cannot join a second time.
+
+## Password recovery and installing the app
+
+- On the sign-in screen choose **Forgot password?** and enter your email. The response is the same whether the account exists. A reset link expires after 30 minutes and can be used once; recovery requests are rate-limited.
+- Local development sends reset messages to an in-memory test outbox used by the isolated integration test. No email inbox viewer or external email service is exposed by the app. Production must configure a trusted mail transport and `PASSWORD_RESET_BASE_URL` before enabling password recovery.
+- ExpenseSplitter can be installed from a browser that supports web app installation. The service worker caches only the app’s static icons and favicon. Financial API responses, pages and writes are not cached or available offline.
+
 ## Troubleshooting and FAQ
 
 **The page opens, but registration/login returns an error.** Check [readiness](http://localhost:5173/api/health/ready). If MySQL is disconnected, verify Docker Desktop and port 3307, then start the existing `db` service. The backend needs the trusted local MySQL public key configured in `.env`; do not enable `allowPublicKeyRetrieval` to bypass key verification.
@@ -143,9 +156,9 @@ Never mark a payment confirmed unless it was actually received. QA walkthroughs 
 
 **The UPI QR is unavailable.** The receiving member must add a valid UPI ID. The pending request can still be cancelled.
 
-**Can I recover a forgotten password?** Password recovery is not currently available. There is no password-reset email or recovery flow in this local app.
+**I did not receive a password reset email.** In local development, the message is available only to the isolated recovery integration test’s in-memory outbox. Production mail delivery requires deployment configuration; the app deliberately returns a generic response to avoid exposing whether an email is registered.
 
-**Where are invitations or password recovery?** Secure invitation links and password recovery remain in progress and are not available yet. Group analytics are available from the section navigation.
+**An invitation link does not work.** It may have expired or been revoked. Ask a group administrator for a new link. Existing members cannot accept the same group invite twice.
 
 ![Profile details](screenshots/ux-profile-details.png)
 

@@ -12,9 +12,16 @@ Latest committed baseline before this QA follow-up: `7d6cc2e` (the local live-au
 - Added generic recovery-request responses, a shared 5-per-15-minute limiter, cryptographically random tokens, transactional replacement of older reset links, and transactional single-use password replacement. The password is hashed with bcrypt before persistence.
 - Added an isolated in-memory development mail outbox and registration/login password visibility and recovery UI. Production email delivery remains intentionally unavailable until a real transport is configured; configure `PASSWORD_RESET_BASE_URL` and a production email transport as a deployment prerequisite.
 - Isolated schema applied migrations 001–004. Unit/API passed 20 with 3 DB-only skips; auth integration passed 6/6 including hash-at-rest, generic existing/absent responses, reset success, second-use rejection and old-password rejection; finance integration passed 1/1.
-- Chromium browser-only project passed 4/4, including the four-user Hostel Room 204 balance and synthetic settlement flow. A full three-engine attempt initially lost the web server after an intermittent failed fetch during the hostel journey; a complete Chromium rerun passed. Firefox/WebKit must be rerun before final release verification.
+- Full isolated browser suite passed 13/13 active checks: Chromium 5/5, Firefox 4/4 and WebKit 4/4; Hostel Room 204 is intentionally Chromium-only. This includes recovery UI, 360/390/768/1024/1440 px overflow checks and PWA cache-policy verification. The earlier disconnects were traced to an E2E API URL hard-coded to port 5001 after the runner was changed to per-run ports; the URL now follows the configured port.
 - `npm run check`, `npm run build:web` and `npm test` pass. Production email transport is intentionally not included: deployment must configure a production mail transport and `PASSWORD_RESET_BASE_URL`; development uses only an in-memory outbox.
-- Next action: commit this verified recovery milestone with its isolated-schema and Chromium evidence, then implement the installable PWA. Cross-browser regression remains open and will be retried during final verification.
+- Committed locally as `5b9a104`. The cross-browser regression gate is now green.
+
+### Milestone D — installable PWA (verified)
+
+- Added standalone web manifest, 192/512 SVG icons, app-install metadata, and a static-asset-only service worker. The worker excludes all `/api/` requests, non-GET methods, navigation responses and all resources outside its explicit icon/favicon allowlist; no offline financial writes are implemented.
+- Added automated manifest/cache-policy assertions and browser coverage that registers the worker, checks icon responses and confirms financial API URLs are absent from caches. Isolated Chromium PWA/browser verification passed 5/5; full cross-engine suite passed 13 active tests with two intentional skips. Unit suite passed 22 with 3 DB-only skips and production web build passed.
+- Expanded responsive auth checks to 360, 390, 768, 1024 and 1440 px. The recovery request form is included in the accessible browser flow; screenshot: `docs/screenshots/password-recovery-request.png`.
+- Next action: commit the verified PWA milestone, then run final security/build checks and update remaining release documentation and screenshots.
 
 ### Milestone A — regression stabilization (verified)
 

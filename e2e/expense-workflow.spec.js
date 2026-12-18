@@ -84,7 +84,7 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
     expect(dashboardA11y.violations, JSON.stringify(dashboardA11y.violations, null, 2)).toEqual([]);
     await page.screenshot({ path: "docs/screenshots/demo-dashboard.png", fullPage: true });
   }
-  for (const viewport of [{ width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1440, height: 1000 }]) {
+  for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1024, height: 900 }, { width: 1440, height: 1000 }]) {
     await page.setViewportSize(viewport);
     await expect(page.locator("body")).toHaveJSProperty("scrollWidth", await page.evaluate(() => document.documentElement.clientWidth));
   }
@@ -154,10 +154,44 @@ test("authentication screen renders without horizontal overflow at phone, tablet
     const dimensions = await page.evaluate(() => ({ body: document.body.scrollWidth, viewport: document.documentElement.clientWidth }));
     expect(dimensions.body).toBeLessThanOrEqual(dimensions.viewport);
   }
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await expect(page.getByRole("heading", { name: "Reset your password." })).toBeVisible();
+  await expect(page.getByLabel("EMAIL ADDRESS")).toBeVisible();
+  if (browserName === "chromium") {
+    await mkdir("docs/screenshots", { recursive: true });
+    await page.screenshot({ path: "docs/screenshots/password-recovery-request.png", fullPage: true });
+  }
+  await page.getByLabel("EMAIL ADDRESS").fill(`recovery-${randomUUID()}@example.test`);
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByRole("status")).toContainText("If an account exists");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByLabel("EMAIL ADDRESS").fill(`missing-${randomUUID()}@example.test`);
   await page.getByLabel("PASSWORD").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   const errorA11y = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(errorA11y.violations, JSON.stringify(errorA11y.violations, null, 2)).toEqual([]);
+});
+
+test("PWA manifest, icons, and network-only financial API handling are available", async ({ page, request }) => {
+  await page.goto("/");
+  const manifestResponse = await request.get("/manifest.webmanifest");
+  expect(manifestResponse.ok()).toBeTruthy();
+  const manifest = await manifestResponse.json();
+  expect(manifest.display).toBe("standalone");
+  expect(manifest.icons.map((icon) => icon.sizes)).toEqual(["192x192", "512x512"]);
+  for (const icon of manifest.icons) expect((await request.get(icon.src)).ok()).toBeTruthy();
+  const registration = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.register("/service-worker.js");
+    await navigator.serviceWorker.ready;
+    await pageWaitForController();
+    await fetch("/api/health");
+    const cacheNames = await caches.keys();
+    const cachedRequests = (await Promise.all(cacheNames.map(async (name) => (await caches.open(name)).keys()))).flat().map((request) => request.url);
+    return { controlled: Boolean(navigator.serviceWorker.controller), cacheNames, cachedRequests };
+    function pageWaitForController() { return navigator.serviceWorker.controller ? Promise.resolve() : new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true })); }
+  });
+  expect(registration.controlled).toBeTruthy();
+  expect(registration.cacheNames.length).toBeGreaterThan(0);
+  expect(registration.cachedRequests.every((url) => !new URL(url).pathname.startsWith("/api/"))).toBeTruthy();
 });

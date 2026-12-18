@@ -6,6 +6,14 @@ Latest committed baseline before this QA follow-up: `7d6cc2e` (the local live-au
 
 ## Product experience upgrade (2026-12-18) — in progress
 
+### Milestone A — regression stabilization (verified)
+
+- Re-ran `scripts/verify-isolated-db.ps1` against a disposable tmpfs MySQL 8.4 schema on loopback port 3310. Both migrations applied; unit/API mode passed 20 with 2 DB-only skips; auth passed 5/5; finance passed 1/1.
+- Playwright passed 10/10 active browser tests: Chromium 4/4, Firefox 3/3, WebKit 3/3; the full Hostel Room 204 journey is intentionally Chromium-only and passed. Auth/keyboard/responsive scans passed in all three engines. Expense workflow passed across all three; dashboard Axe and settlement screens passed in Chromium.
+- Corrected the last duplicate text selector in the Hostel Room test. The previous WebKit disconnect did not recur; no timeout changes were made.
+- Existing unit and integration assertions cover category/date/notes persistence, bad input rejection, group-scoped analytics and CSV access. The four-user test verifies Harsh +460, Aman +120, Rahul +30, Priya -610 before synthetic confirmation and resulting balances after it.
+- Next action: implement group-scoped invitation tokens with hash-at-rest, expiry, revocation and explicit acceptance; test authorization and duplicate membership before committing Milestone B.
+
 - Added a responsive section navigation and personal overview. Cross-group totals are shown as separate owed/receivable totals; each group's balance and pending count remains separately visible.
 - Improved settlement cards and history with payer, receiver, amount, pending/confirmed/cancelled state, and timestamps. The UI only says settled up when all group balances are zero and there are no pending requests. Receiver confirmation remains manual.
 - Exposed profile settings as an independently reachable, visible panel; improved small text, contrast, touch targets and sidebar scrolling. Activity feed entries include actors, action and amounts where data is available. Auth throttling explains the existing 15-minute window without changing the limit.

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 
 const integrationEnabled = process.env.AUTH_INTEGRATION === "1";
 if (integrationEnabled) {
@@ -44,6 +45,8 @@ test("isolated group finance flow: authorization, splits, edits, balances, settl
     if (triggerCreated) await pool.query("DROP TRIGGER IF EXISTS test_fail_expense_activity");
     if (groupId) {
       await pool.execute("DELETE FROM activity_log WHERE group_id = ?", [groupId]);
+      await pool.execute("DELETE FROM group_invitation_acceptances WHERE invitation_id IN (SELECT id FROM group_invitations WHERE group_id = ?)", [groupId]);
+      await pool.execute("DELETE FROM group_invitations WHERE group_id = ?", [groupId]);
       await pool.execute("DELETE FROM settlements WHERE group_id = ?", [groupId]);
       await pool.execute("DELETE FROM expenses WHERE group_id = ?", [groupId]);
       await pool.execute("DELETE FROM group_members WHERE group_id = ?", [groupId]);
@@ -205,4 +208,29 @@ test("isolated group finance flow: authorization, splits, edits, balances, settl
   const actions = activity.payload.data.activity.map((item) => item.action);
   for (const action of ["group.created", "member.added", "expense.created", "expense.updated", "expense.deleted", "settlement.created", "settlement.confirmed", "settlement.cancelled"]) assert.ok(actions.includes(action), `missing activity ${action}`);
   assert.equal((await call(`/api/groups/${groupId}/activity?limit=101`, { token: owner.token })).status, 400);
+
+  assert.equal((await call(`/api/groups/${groupId}/invitations`, { token: member.token, method: "POST", body: {} })).status, 404);
+  assert.equal((await call(`/api/groups/${groupId}/invitations`, { token: owner.token, method: "POST", body: { expiresInDays: 31 } })).status, 400);
+  const inviteCreated = await call(`/api/groups/${groupId}/invitations`, { token: owner.token, method: "POST", body: { expiresInDays: 7 } });
+  assert.equal(inviteCreated.status, 201);
+  const invitePath = inviteCreated.payload.data.invitation.path;
+  const inviteToken = invitePath.split("/").at(-1);
+  assert.equal(inviteToken.length, 64);
+  const inviteHash = createHash("sha256").update(inviteToken).digest("hex");
+  const [storedInvite] = await pool.execute("SELECT id, token_hash FROM group_invitations WHERE group_id = ?", [groupId]);
+  assert.equal(storedInvite[0].token_hash, inviteHash);
+  assert.equal((await call(`/api/invitations/${inviteToken}`)).status, 200);
+  assert.equal((await call(`/api/invitations/${inviteToken}/accept`, { token: outsider.token, method: "POST" })).status, 201);
+  assert.equal((await call(`/api/invitations/${inviteToken}/accept`, { token: outsider.token, method: "POST" })).status, 409);
+  const revokedInvite = await call(`/api/groups/${groupId}/invitations`, { token: owner.token, method: "POST", body: {} });
+  const revokedId = revokedInvite.payload.data.invitation.id;
+  assert.equal((await call(`/api/groups/${groupId}/invitations/${revokedId}`, { token: member.token, method: "DELETE" })).status, 404);
+  assert.equal((await call(`/api/groups/${groupId}/invitations/${revokedId}`, { token: owner.token, method: "DELETE" })).status, 200);
+  const revokedToken = revokedInvite.payload.data.invitation.path.split("/").at(-1);
+  assert.equal((await call(`/api/invitations/${revokedToken}`)).status, 404);
+  const expiringInvite = await call(`/api/groups/${groupId}/invitations`, { token: owner.token, method: "POST", body: { expiresInDays: 1 } });
+  const expiringToken = expiringInvite.payload.data.invitation.path.split("/").at(-1);
+  await pool.execute("UPDATE group_invitations SET expires_at = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 SECOND) WHERE token_hash = ?", [createHash("sha256").update(expiringToken).digest("hex")]);
+  assert.equal((await call(`/api/invitations/${expiringToken}`)).status, 404);
+  assert.equal((await call(`/api/invitations/${expiringToken}/accept`, { token: third.token, method: "POST" })).status, 404);
 });

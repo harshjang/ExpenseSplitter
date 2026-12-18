@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import healthRoutes from "./routes/health.routes.js";
 import authRoutes from "./routes/auth.routes.js";
 import groupsRoutes from "./routes/groups.routes.js";
+import invitationsRoutes from "./routes/invitations.routes.js";
 import { env } from "./config/env.js";
 
 const app = express();
@@ -19,6 +20,7 @@ app.use(express.json({ limit: "32kb" }));
 app.get("/", (req, res) => res.json({ name: "ExpenseSplitter API", version: "1.0.0", status: "running" }));
 app.use("/api/health", healthRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/invitations", invitationsRoutes);
 app.use("/api/groups", groupsRoutes);
 app.use((req, res) => res.status(404).json({ success: false, error: { code: "NOT_FOUND", message: "Route not found" } }));
 app.use((error, req, res, next) => {

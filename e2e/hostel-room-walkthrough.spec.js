@@ -37,7 +37,7 @@ async function addExpense(page, description, amount) {
   await page.getByRole("textbox", { name: "WHAT WAS IT?" }).fill(description);
   await page.locator('input[name="amount"]').fill(amount);
   await page.getByRole("button", { name: "Add expense" }).click();
-  await expect(page.getByText(description, { exact: true })).toBeVisible();
+  await expect(page.locator("#expenses").getByText(description, { exact: true })).toBeVisible();
 }
 
 test("four-user hostel group, expense and settlement journey", async ({ page, browser, browserName }) => {
@@ -233,6 +233,31 @@ test("four-user hostel group, expense and settlement journey", async ({ page, br
   await expect(page.locator(".person-row").filter({ hasText: "Rahul" })).toContainText("₹30.00");
   await expect(page.locator(".person-row").filter({ hasText: "Priya" })).toContainText("-₹150.00");
   await expect(page.locator("#activity").getByText(/confirmed/).first()).toBeVisible();
+
+  // An invited unregistered guest creates an account, then explicitly accepts a scoped link.
+  await page.getByRole("button", { name: "Create 7-day invitation" }).click();
+  const invitationUrl = page.getByLabel("Invitation URL");
+  await expect(invitationUrl).toBeVisible();
+  await expect(page.getByRole("img", { name: "Group invitation QR code" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Share on WhatsApp" })).toHaveAttribute("href", /wa\.me/);
+  await shot(page, "ux-group-invitation", browserName);
+  const guestContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const guestPage = await guestContext.newPage();
+  const guest = { name: "Invited Guest", email: `guest-${stamp}@example.test`, password };
+  await guestPage.goto(await invitationUrl.inputValue());
+  await guestPage.getByRole("button", { name: "Create an account" }).click();
+  await guestPage.getByLabel("YOUR NAME").fill(guest.name);
+  await guestPage.getByLabel("EMAIL ADDRESS").fill(guest.email);
+  await guestPage.getByLabel("PASSWORD").fill(guest.password);
+  await guestPage.getByRole("button", { name: "Create account" }).click();
+  await expect(guestPage.getByRole("button", { name: "Sign out" }).last()).toBeVisible();
+  const inviteHref = await invitationUrl.inputValue();
+  await guestPage.goto(inviteHref);
+  await expect(guestPage.getByText(/Invitation to join/)).toBeVisible();
+  await expect(guestPage.getByRole("button", { name: "Accept invitation" })).toBeVisible();
+  await guestPage.getByRole("button", { name: "Accept invitation" }).click();
+  await expect(guestPage.getByRole("heading", { name: "Hostel Room 204." })).toBeVisible();
+  await guestContext.close();
 
   // Mobile, tablet, and desktop layout plus keyboard-friendly decimal amount input.
   await page.setViewportSize({ width: 390, height: 844 });

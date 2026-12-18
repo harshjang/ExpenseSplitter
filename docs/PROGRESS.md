@@ -14,6 +14,18 @@ Latest committed baseline before this QA follow-up: `7d6cc2e` (the local live-au
 - Existing unit and integration assertions cover category/date/notes persistence, bad input rejection, group-scoped analytics and CSV access. The four-user test verifies Harsh +460, Aman +120, Rahul +30, Priya -610 before synthetic confirmation and resulting balances after it.
 - Next action: implement group-scoped invitation tokens with hash-at-rest, expiry, revocation and explicit acceptance; test authorization and duplicate membership before committing Milestone B.
 
+### Milestone B — group invitations (verified)
+
+- Added additive migration 003 for hashed invitation tokens, expiry/revocation metadata and per-user acceptance records.
+- Added admin-only invitation creation/revocation, public minimal invitation lookup, and authenticated explicit transactional acceptance. Raw 256-bit random tokens are returned once; SHA-256 hashes are stored. Duplicate membership returns 409.
+- Added UI flow for registered and unregistered visitors to sign in/register before explicit acceptance, plus QR, copy-link and user-initiated WhatsApp sharing.
+- Added isolated finance integration assertions for hash-at-rest, expiry input bounds, admin authorization, public lookup, registered acceptance, duplicate acceptance and revocation.
+- Pending: run migration 003 and integration suite, address any SQL/flow issues, add browser invitation journey and capture screenshot. Do not mark this milestone verified until those pass.
+- Isolated migration 001–003, unit/API, auth 5/5 and finance 1/1 passed. Invitation integration verifies token hash-at-rest, public minimal lookup, expiration, revocation, admin-only authorization, acceptance and duplicate membership rejection.
+- Chromium browser project passed 4/4 including unregistered registration followed by explicit acceptance, group invitation QR, copy-link URL and WhatsApp link. The four-user hostel journey remained green. Refreshed screenshot: `docs/screenshots/ux-group-invitation.png`.
+- Port 3308 MySQL connection loss occurred once during migration startup; retry on 3310 passed. Isolated database container removed afterward. No development DB was used.
+- Next action: proceed to Milestone C (password recovery); before applying it, commit the verified invitation implementation and update user-facing invitation instructions.
+
 - Added a responsive section navigation and personal overview. Cross-group totals are shown as separate owed/receivable totals; each group's balance and pending count remains separately visible.
 - Improved settlement cards and history with payer, receiver, amount, pending/confirmed/cancelled state, and timestamps. The UI only says settled up when all group balances are zero and there are no pending requests. Receiver confirmation remains manual.
 - Exposed profile settings as an independently reachable, visible panel; improved small text, contrast, touch targets and sidebar scrolling. Activity feed entries include actors, action and amounts where data is available. Auth throttling explains the existing 15-minute window without changing the limit.

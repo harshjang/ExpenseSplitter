@@ -71,6 +71,8 @@ The local auth service limits attempts to 10 per client IP in a 15-minute window
 3. Group members can see group expenses, balances, activity and settlements. A user outside a group receives no group data; the app requires a signed-in member for group routes.
 4. The creator is the group admin. Members can add expenses, but only the creator/admin can add members and only an expense creator or admin can edit/remove an expense.
 
+Group admins can create a seven-day invitation link in the People panel. Share it with **Copy link**, scan its QR code, or choose **Share on WhatsApp** to open WhatsApp with a prefilled message. WhatsApp does not access contacts or send automatically. A link expires after seven days unless revoked sooner. Invitees must sign in or register, then explicitly choose **Accept invitation**. Existing members cannot join twice.
+
 ![Empty workspace](screenshots/ux-empty-workspace.png)
 
 ![Group overview](screenshots/ux-group-overview.png)

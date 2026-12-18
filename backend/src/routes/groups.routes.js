@@ -5,6 +5,7 @@ import expensesRoutes from "./expenses.routes.js";
 import settlementsRoutes from "./settlements.routes.js";
 import { expenseTemplates } from "../services/expense-templates.service.js";
 import { recordActivity } from "../services/activity.service.js";
+import { createHash, randomBytes } from "node:crypto";
 
 const router = Router();
 router.use(requireAuth);
@@ -41,6 +42,33 @@ router.get("/", async (req, res) => {
     [req.auth.userId],
   );
   res.json({ success: true, data: { groups: rows.map((row) => ({ ...row, id: String(row.id), created_by: String(row.created_by) })) } });
+});
+
+router.post("/:groupId/invitations", async (req, res) => {
+  if (!validGroupId(req.params.groupId)) return res.status(400).json({ success: false, error: { code: "INVALID_GROUP_ID", message: "Group ID must be a positive integer" } });
+  const days = req.body?.expiresInDays == null ? 7 : req.body.expiresInDays;
+  if (!Number.isInteger(days) || days < 1 || days > 30) return res.status(400).json({ success: false, error: { code: "INVALID_EXPIRY", message: "Invitation expiry must be between 1 and 30 days" } });
+  const token = randomBytes(32).toString("hex");
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [admins] = await connection.execute("SELECT role FROM group_members WHERE group_id = ? AND user_id = ? FOR UPDATE", [req.params.groupId, req.auth.userId]);
+    if (!admins.length || admins[0].role !== "admin") { await connection.rollback(); return res.status(404).json({ success: false, error: { code: "GROUP_NOT_FOUND", message: "Group not found" } }); }
+    const [result] = await connection.execute("INSERT INTO group_invitations (group_id, token_hash, created_by, expires_at) VALUES (?, ?, ?, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL ? DAY))", [req.params.groupId, tokenHash, req.auth.userId, days]);
+    const [rows] = await connection.execute("SELECT expires_at FROM group_invitations WHERE id = ?", [result.insertId]);
+    await connection.commit();
+    res.status(201).json({ success: true, data: { invitation: { id: String(result.insertId), path: `/invite/${token}`, expiresAt: rows[0].expires_at } } });
+  } catch (error) { await connection.rollback(); throw error; }
+  finally { connection.release(); }
+});
+
+router.delete("/:groupId/invitations/:invitationId", async (req, res) => {
+  if (!validGroupId(req.params.groupId) || !validGroupId(req.params.invitationId)) return res.status(400).json({ success: false, error: { code: "INVALID_ID", message: "Group and invitation IDs must be positive integers" } });
+  const [rows] = await pool.execute("SELECT gi.id FROM group_invitations gi INNER JOIN group_members gm ON gm.group_id = gi.group_id AND gm.user_id = ? AND gm.role = 'admin' WHERE gi.id = ? AND gi.group_id = ?", [req.auth.userId, req.params.invitationId, req.params.groupId]);
+  if (!rows.length) return res.status(404).json({ success: false, error: { code: "INVITATION_NOT_FOUND", message: "Invitation not found" } });
+  await pool.execute("UPDATE group_invitations SET revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND group_id = ? AND revoked_at IS NULL", [req.params.invitationId, req.params.groupId]);
+  res.json({ success: true, data: { revoked: true } });
 });
 
 router.get("/:groupId/expense-templates", async (req, res) => {

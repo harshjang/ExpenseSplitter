@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$BrowserOnly)
+param([switch]$BrowserOnly, [ValidateSet('chromium','firefox','webkit')][string]$BrowserProject)
 
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -55,7 +55,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Isolated database integration checks failed.' }
     }
     $env:AUTH_RATE_LIMIT = '60'
-    & npm run test:e2e
+    if ($BrowserProject) { & npm run test:e2e -- --project=$BrowserProject }
+    else { & npm run test:e2e }
     if ($LASTEXITCODE -ne 0) { throw 'Playwright browser verification failed against the isolated test database.' }
     Write-Output 'Isolated MySQL migration, integration, and browser verification passed.'
 } finally {

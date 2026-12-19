@@ -3,7 +3,7 @@
 Date: 2026-12-19
 Branch: `feat/backend-foundation`
 Last verified feature milestone: `f92cb17`
-Closeout status: verification and documentation aligned; local closeout commit pending
+Closeout status: verified and committed locally (`de5b587`)
 
 ## Milestone A — regression stabilization (verified)
 
@@ -28,14 +28,14 @@ Closeout status: verification and documentation aligned; local closeout commit p
 - Committed as `f92cb17`. Manifest and 192/512 SVG icons are included. The worker caches only explicit static icon/favicon GET requests; it bypasses APIs, pages, non-GET methods and all other paths. There are no offline financial writes.
 - Browser coverage validates installation metadata, icons, worker control and absence of private API URLs in caches. Responsive overflow checks pass at 360, 390, 768, 1024 and 1440 CSS px.
 
-## Milestone E — final release candidate (verified locally)
+## Milestone E — final release candidate (verified and committed locally)
 
 - Latest full isolated verification passed after the password-reset accessibility fix: migrations 001–004, unit/API 22/0 with 3 DB-only skips, auth 6/6, finance 1/1, browser 13 active passes/2 intentional skips. Axe scans include login, registration, password reset, dashboard, profile and settlement QR; keyboard checks run in all three engines.
 - Latest Chromium rerun passed 5/5 and captured Analytics and Activity screens. All actual screenshots are in `docs/screenshots/`, including invitation and both recovery screens.
 - `npm test`: 22 pass, 0 fail, 3 DB-only skips. `npm run check`, explicit syntax checks, `git diff --check`, `npm run build:web`, and `npm audit --audit-level=low` pass; audit reported 0 vulnerabilities. `scripts/verify-runner-mocks.ps1` passed retry, timeout and no-progress cases when run with required process-tree permission.
 - Existing development DB was inspected read-only and showed only migration 001. Additive migrations 002–004 were then applied to the existing healthy `expense-splitter-db`; migration 001 was skipped. Existing rows and named Docker volume were preserved; no test suite used the development DB and no test accounts were added in this session.
 - The local app is running at `http://127.0.0.1:5173/`; API readiness through the Vite proxy returns database connected. Backend watch mode failed to spawn under the managed process sandbox, so the working local processes were started directly with Node/Vite. Startup commands are in `USER_GUIDE.md`.
-- Final report, user guide, UX audit, requirements checklist, README and deployment notes now reflect observed evidence and genuine external blockers. Final build/audit and diff checks are green. Next action: commit the closeout locally.
+- Final report, user guide, UX audit, requirements checklist, README and deployment notes reflect observed evidence and genuine external blockers. Final build/audit and diff checks are green. Closeout was committed as `de5b587`.
 
 ## Verified local commits
 
@@ -44,6 +44,7 @@ Closeout status: verification and documentation aligned; local closeout commit p
 - `1fdacca` — secure group invitations
 - `5b9a104` — secure password recovery
 - `f92cb17` — safe installable PWA
+- `de5b587` — final documentation, screenshots and verification closeout
 
 No commit has been pushed. No PR or external deployment was created.
 

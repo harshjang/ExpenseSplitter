@@ -52,7 +52,7 @@ The full click-through guide is [USER_GUIDE.md](USER_GUIDE.md). Start Docker Des
 - `1fdacca` — secure group invitations
 - `5b9a104` — secure password recovery
 - `f92cb17` — safe installable PWA
-- The final documentation, screenshot and verification closeout is recorded in the local branch history.
+- `de5b587` — final documentation, screenshots and verification closeout
 
 No push, PR, external deployment or real payment occurred.
 

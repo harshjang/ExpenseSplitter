@@ -4,7 +4,7 @@ Date: 2026-12-19
 Product experience baseline preserved: `8731aa7`
 Branch: `feat/backend-foundation`
 
-Verified feature milestones are committed through `f92cb17`; this checklist records the final closeout evidence. Verification uses disposable tmpfs MySQL schemas and synthetic accounts. Existing development data and its Docker volume were preserved.
+Verified feature milestones and final closeout are committed through `de5b587`. Verification uses disposable tmpfs MySQL schemas and synthetic accounts. Existing development data and its Docker volume were preserved.
 
 The current README describes the implemented Express, MySQL, React product. The earliest accessible proposal (`5e5d4e2:README.md`) describes email/IIT-R or Channeli sign-in, groups, equal/exact/percentage splits, expense history, balances, settle-up, and settlements. An earlier delivery README also proposed a hosted demo and a two-minute demo video. No reference video or deployed demo is available in the repository. The original 31-section master prompt was not found in the checkout, so this checklist does not claim to cover unseen sections.
 

@@ -1,6 +1,6 @@
 ﻿# ExpenseSplitter UX audit
 
-**Date:** 2026-12-17  
+**Date:** 2026-12-19
 **Application:** [http://localhost:5173](http://localhost:5173), Vite proxy to API port 5000  
 **Database:** existing local MySQL 8.4 development volume; not reset  
 **Participants:** Playwright-created synthetic accounts named Harsh, Aman, Rahul and Priya. This was an automated QA simulation, not human user research.
@@ -10,6 +10,8 @@
 The first-party hostel expense flow works on the actual development app. The browser run created four accounts, set up **Hostel Room 204**, created the prescribed equal/exact/percentage expenses, verified each balance in the UI, created a pending ₹460 Priya-to-Harsh settlement, displayed its UPI intent/QR, cancelled and re-requested it, then confirmed the synthetic settlement and checked the revised balances. No external payment app was opened and no payment was made.
 
 No P0 or P1 defect remains from this run. Four P2 defects were corrected: session restoration briefly rendered the sign-in form, expense/settlement buttons permitted repeat submission while requests were pending, a resolved expense/UPI error could remain visible after correction, and the new display-name field initially failed Axe color contrast. The profile panel was extended to expose the already-supported display-name update alongside UPI management.
+
+The later product-experience pass adds responsive section navigation and a personal overview, payer/participant selection and split preview, expense filtering and analytics, group-scoped invitations, password recovery, and an installable PWA shell. The latest full isolated verification passed migrations 001–004, auth 6/6, finance 1/1, and 13 active browser checks across Chromium/Firefox/WebKit. The complete synthetic Hostel Room 204 balance assertion remains Chromium-only by design.
 
 ## Environment and readiness evidence
 
@@ -47,6 +49,9 @@ No P0 or P1 defect remains from this run. Four P2 defects were corrected: sessio
 - [Pending ₹460 request and UPI QR](screenshots/ux-settlement-pending.png), [QR detail](screenshots/ux-settlement-qr.png)
 - [Profile name and UPI settings](screenshots/ux-profile-details.png)
 - [Confirmed settlement on mobile layout](screenshots/ux-mobile-dashboard.png)
+- [Group invitations with QR and sharing](screenshots/ux-group-invitation.png)
+- [Password reset request](screenshots/password-recovery-request.png) and [new-password form](screenshots/password-reset.png)
+- [Analytics](screenshots/ux-analytics.png) and [activity](screenshots/ux-activity.png)
 
 These are Chromium captures of the actual local app using synthetic data. They are QA artifacts, not representations of human feedback.
 
@@ -60,39 +65,39 @@ These are Chromium captures of the actual local app using synthetic data. They a
 | P2, fixed | Corrected split errors and failed UPI lookup could remain as stale banners after a successful retry. | Clear the old error when retrying expense submission or loading a payment intent. Invalid exact/percentage totals and missing UPI then successful retry passed. |
 | P2, fixed | Profile API supported display-name updates, but the UI only exposed UPI ID. | Profile details now edit display name and UPI together. Browser check changed Harsh to Harsh R; the UPI intent used the current profile name. |
 | P2, fixed | The newly exposed display-name label used `#879188` on white (3.26:1), below WCAG AA for normal text. | Darkened the label to `#59675d`; Axe passed on the profile-visible dashboard in the isolated browser suite. |
-| P2, remaining | Auth lockout message says “try again later” without showing the 15-minute window; repeated attempts share a limit by client IP. | Current limit remains 10 attempts per IP per 15 minutes. A clearer retry-time message would help; rate limiting was not weakened. |
-| P2, remaining | Small secondary text (member emails, activity timestamps and footer labels) is difficult to read at phone width; some secondary controls are below a 44 px touch target. | Screenshots show this at 390 px. Recommend increasing secondary text and touch targets in a focused visual pass. |
-| P3, remaining | Activity labels such as `expense.created` are rendered as title-cased words without a person/amount summary. | Functional but terse; recommend clearer, contextual activity descriptions. |
-| P3, remaining | The expense form and member balances share one long scrolling screen on mobile. | No overflow defect found; a jump link or collapsible sections could shorten navigation in larger groups. |
+| P2, fixed | Auth rate-limit message did not explain how long the user must wait. | The existing security limit is unchanged; the response now explains the 15-minute wait window and why the limit exists. |
+| P2, fixed | Small secondary typography, low contrast and small touch controls made the interface harder to use on phones. | Typography, contrast and target sizes were improved. Automated no-overflow checks pass at 360, 390, 768, 1024 and 1440 CSS px. Physical-device touch testing remains outstanding. |
+| P3, fixed | Activity labels lacked a contextual actor/action/amount summary. | Expense and settlement entries now include relevant actor, action, description and amount when available. |
+| P3, improved | Long expense history and the expense form can still require scrolling on a phone. | Section anchors, bottom navigation and prominent Add expense actions reduce navigation distance. No virtualized-history or real-device long-list performance test was performed. |
 
-The previous auth failure was reproduced and diagnosed in the earlier local fix. This QA pass observed it resolved, rather than reproducing another HTTP 500. The development database now includes this run's synthetic accounts, group, expenses and settlement records, plus records from prior local QA. No existing data was reset or deleted.
+The previous auth failure was reproduced and diagnosed in the earlier local fix. This QA pass observed it resolved, rather than reproducing another HTTP 500. An earlier actual-local walkthrough added synthetic accounts, group, expenses and settlements to the development database. The final isolated QA pass used only tmpfs schemas; this session reset or deleted no existing data.
 
 ## Feature inventory and priority
 
 | Feature idea | Status | Product assessment |
 |---|---|---|
-| Group invitation link/QR | Missing; admins add existing users by email | **Essential missing** for low-friction onboarding. Add revocable, expiring, group-scoped invite tokens before sharing links. |
-| WhatsApp invitations | Missing | **Optional future feature** after safe group invites exist; use explicit user action and avoid accessing contacts. |
-| Password recovery | Missing | **Essential missing** before real-user rollout; needs a secure email delivery and token-expiry design. |
-| Monthly spending analytics | Missing | **Recommended improvement** for hostel budgeting; aggregate by group/month without exposing other groups. |
-| Expense categories | Missing; templates only provide suggested descriptions | **Recommended improvement** for filtering and analytics. |
+| Group invitation link/QR | Implemented and integration/browser verified | Group-scoped random tokens are hash-at-rest, expiring, revocable and admin-issued; sign-in/registration precedes explicit acceptance. Duplicate membership is rejected. |
+| WhatsApp invitations | Implemented | Explicit user-initiated `wa.me` sharing; no contacts are read and no messages are sent automatically. |
+| Password recovery | Implemented locally; production delivery is a deployment blocker | Hashed, expiring, single-use token; generic request response; rate limiting; bcrypt password update. Development uses an in-memory test outbox. A production mail transport is not implemented or configured. |
+| Monthly spending analytics | Implemented and group-authorized | Monthly/category/contribution/share aggregates are group-scoped; settlement transfers are excluded from expense totals. |
+| Expense categories | Implemented | Categories, date, notes, search/filter, edit/delete and split preview are available. Allocation remains integer paise with deterministic remainder handling. |
 | Payment reminders | Missing; settle-up requests are manual | **Recommended improvement** after notification preferences and consent are designed. |
 | Recurring expenses | Missing | **Recommended improvement** for rent/internet, with explicit preview and cancel controls. |
 | Receipt attachments | Missing | **Optional future feature**; adds storage, retention, malware scanning and privacy work. |
-| Multiple payers | API supports a `paidBy` field; UI always records the signed-in user as payer | **Recommended improvement**: expose a payer selector for group members. |
-| CSV export | Missing | **Recommended improvement** for personal reconciliation; must remain group-authorized. |
-| Expense search and filters | Missing | **Recommended improvement** as history grows; start with description/date/member/category filters. |
-| Installable PWA | Missing | **Optional future feature**; offline financial writes need careful conflict handling. |
+| Multiple payers | Implemented | Payer and participant selectors use authorized group members; server checks group membership. |
+| CSV export | Implemented and group-authorized | Export is limited to the caller's authorized group. |
+| Expense search and filters | Implemented | Search covers description, payer and category; analytics has monthly filter. |
+| Installable PWA | Implemented | Standalone manifest and SVG app icons; worker caches only allowlisted static icons/favicon. No financial API caching, navigation caching or offline writes. |
 | Onboarding walkthrough | Empty state includes three static steps; no interactive walkthrough | **Recommended improvement** for first-time users, keeping the current quick empty state. |
 | Notification preferences | Missing | **Optional future feature**, needed before reminders or push notifications. |
 
-Substantial features above are proposals only; no external service, privacy-sensitive integration, or schema expansion was added in this QA pass.
+Optional items still outside scope include reminders, recurring expenses, receipts, notification preferences and interactive onboarding. Password recovery requires a production email transport before it can be enabled for deployment.
 
 ## Remaining test limits
 
-- The isolated regression run completed migration plus auth 5/5 and finance 1/1 integrations. Its Chromium browser project passed 4/4 tests. Firefox's standard two workflows and keyboard check passed, but the extended four-user test exceeded 240 seconds at profile details. WebKit keyboard traversal passed against the real app; its existing shared-expense workflow hit a 60-second timeout waiting for the expense textbox, although the timeout snapshot showed that textbox rendered. The full three-engine browser gate remains incomplete and should be rerun in a stable browser environment.
+- Final isolated run applied migrations 001–004; unit/API suite passed 22 with 3 DB-only skips (covered separately), auth integration 6/6, finance integration 1/1, and browser suite 13 active passes / 2 intentional skips. Chromium: 5/5; Firefox: 4/4; WebKit: 4/4. Hostel Room 204 financial assertions run in Chromium only.
 - No human hostel student or screen-reader participant was recruited; this report is automated testing and code/UI inspection only.
-- Mobile layout was checked at 390 px and the decimal keyboard hint was inspected; a physical Android/iOS keyboard and real-device touch behavior were not tested.
+- Responsive overflow was checked at 360, 390, 768, 1024 and 1440 px. A physical Android/iOS keyboard and real-device touch behavior were not tested.
 - Payment intents and QR were inspected locally only. No QR was scanned, no bank app launched and no money moved.
 - Slow API responses were simulated for expense and settlement submissions. Slow network behavior on production infrastructure was not measured.
-- MySQL readiness, migration state and secure public-key authentication were checked on the local development container. Production hosting and email recovery are not configured.
+- This upgrade used only disposable tmpfs schemas; existing local development data and its Docker volume were preserved. Production hosting and a production password-recovery mail transport are not configured.

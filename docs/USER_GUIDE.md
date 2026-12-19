@@ -1,7 +1,7 @@
 ﻿# ExpenseSplitter user guide
 
-**Local application:** [http://localhost:5173](http://localhost:5173)  
-**API readiness:** [http://localhost:5173/api/health/ready](http://localhost:5173/api/health/ready)
+**Local application:** [http://127.0.0.1:5173](http://127.0.0.1:5173)
+**API readiness:** [http://127.0.0.1:5173/api/health/ready](http://127.0.0.1:5173/api/health/ready)
 
 This guide describes the local development application. Its database contains synthetic QA accounts and transactions from browser walkthroughs. Do not use real payment details or expect this local data to represent production.
 
@@ -40,14 +40,16 @@ From PowerShell in `D:\Projects\ExpenseSplitter`:
 5. In one terminal, start the API:
 
    ```powershell
-   npm start
+   node backend/src/server.js
    ```
 
 6. In another terminal, start Vite:
 
    ```powershell
-   npm run dev:web -- --host 127.0.0.1 --port 5173
+   node node_modules/vite/bin/vite.js --config frontend/vite.config.js --host 127.0.0.1 --port 5173 --strictPort --bypass-lock
    ```
+
+7. Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Confirm the database is connected at [the readiness endpoint](http://127.0.0.1:5173/api/health/ready). Keep both terminal processes running. `npm run dev` and `npm run dev:web` are also available in a normal interactive development shell.
 
 7. Open [http://localhost:5173](http://localhost:5173). The readiness URL should report `"database":"connected"`. Vite forwards `/api` requests to the API on port 5000.
 
@@ -161,4 +163,14 @@ Never mark a payment confirmed unless it was actually received. QA walkthroughs 
 **An invitation link does not work.** It may have expired or been revoked. Ask a group administrator for a new link. Existing members cannot accept the same group invite twice.
 
 ![Profile details](screenshots/ux-profile-details.png)
+
+![Group invitation QR and sharing](screenshots/ux-group-invitation.png)
+
+![Password recovery request](screenshots/password-recovery-request.png)
+
+![Set a new password](screenshots/password-reset.png)
+
+![Group analytics](screenshots/ux-analytics.png)
+
+![Group activity](screenshots/ux-activity.png)
 

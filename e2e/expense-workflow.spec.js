@@ -83,6 +83,13 @@ test("complete shared-expense and settlement journey", async ({ page, request, b
     const dashboardA11y = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(dashboardA11y.violations, JSON.stringify(dashboardA11y.violations, null, 2)).toEqual([]);
     await page.screenshot({ path: "docs/screenshots/demo-dashboard.png", fullPage: true });
+    await page.getByRole("link", { name: "Analytics" }).click();
+    await expect(page.locator("#analytics h2")).toHaveText("Analytics");
+    await page.screenshot({ path: "docs/screenshots/ux-analytics.png", fullPage: true });
+    await page.getByRole("link", { name: "Activity" }).click();
+    await expect(page.locator("#activity h2")).toHaveText("Activity");
+    await page.screenshot({ path: "docs/screenshots/ux-activity.png", fullPage: true });
+    await page.evaluate(() => window.scrollTo(0, 0));
   }
   for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 1024, height: 900 }, { width: 1440, height: 1000 }]) {
     await page.setViewportSize(viewport);
@@ -171,6 +178,14 @@ test("authentication screen renders without horizontal overflow at phone, tablet
   await expect(page.getByRole("alert")).toBeVisible();
   const errorA11y = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(errorA11y.violations, JSON.stringify(errorA11y.violations, null, 2)).toEqual([]);
+  await page.goto(`/reset-password/${"a".repeat(64)}`);
+  await expect(page.getByRole("heading", { name: "Choose a new password." })).toBeVisible();
+  await expect(page.getByLabel("PASSWORD")).toHaveAttribute("aria-describedby", "password-requirement");
+  await expect(page.getByLabel("PASSWORD")).toHaveAttribute("minlength", "10");
+  await expect(page.getByLabel("PASSWORD")).toHaveAttribute("autocomplete", "new-password");
+  if (browserName === "chromium") await page.screenshot({ path: "docs/screenshots/password-reset.png", fullPage: true });
+  const resetA11y = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(resetA11y.violations, JSON.stringify(resetA11y.violations, null, 2)).toEqual([]);
 });
 
 test("PWA manifest, icons, and network-only financial API handling are available", async ({ page, request }) => {

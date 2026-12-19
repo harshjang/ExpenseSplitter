@@ -1,6 +1,6 @@
 ﻿# ExpenseSplitter
 
-A hostel-oriented shared expense application for roommates, students, trips, mess groups and college clubs. The API now supports authentication, profiles, groups, member management, integer-paise expense splits, balances, debt plans, settlement requests and group activity. The React/Vite frontend provides registration, group/member management, all three split modes, expense editing/removal, balances, settle-up, local UPI QR display, templates and activity history.
+A hostel-oriented shared expense application for roommates, students, trips, mess groups and college clubs. The React/Vite application includes personal and group overviews, expense management with equal/exact/percentage splits, analytics, authorized CSV export, settlement history, secure group invitations and password recovery. It preserves integer-paise arithmetic and receiver-only manual settlement confirmation. An installable PWA shell caches only static icons; financial data is never cached or written offline.
 
 ## Stack
 
@@ -20,9 +20,9 @@ A hostel-oriented shared expense application for roommates, students, trips, mes
 2. Copy `.env.example` to `.env` and set local-only MySQL passwords. Never commit `.env`.
 3. Start the database with `docker compose up -d db`.
 4. Apply schema migrations with `npm run db:migrate`.
-5. Start the API with `npm run dev`.
-6. In another terminal, start the frontend with `npm run dev:web` (Vite proxies `/api` to the local backend).
-7. Check liveness at `http://localhost:5000/api/health` and readiness at `http://localhost:5000/api/health/ready`.
+5. Start the API in one terminal with `node backend/src/server.js`.
+6. In another terminal, start Vite with `node node_modules/vite/bin/vite.js --config frontend/vite.config.js --host 127.0.0.1 --port 5173 --strictPort --bypass-lock` (Vite proxies `/api` to the local backend).
+7. Open the application at `http://127.0.0.1:5173`; check readiness at `http://127.0.0.1:5173/api/health/ready`.
 
 Docker Compose publishes MySQL on host port 3307. Backend settings and defaults are described by `.env.example`.
 
@@ -37,6 +37,8 @@ Docker Compose publishes MySQL on host port 3307. Backend settings and defaults 
 - `npm run build:web` — production frontend build
 
 See [API](docs/API.md), [testing](docs/TESTING.md), [deployment](docs/DEPLOYMENT.md), and the [synthetic demo walkthrough](docs/DEMO.md).
+
+The local password-recovery test mailer is in-memory and available only to the isolated integration tests. Production recovery remains disabled until a trusted email transport is implemented and configured with `PASSWORD_RESET_BASE_URL`; this is a deployment prerequisite.
 
 Release evidence, requirement coverage and verified Chromium screenshots are in [the final report](docs/FINAL_REPORT.md), [requirements checklist](docs/REQUIREMENTS-CHECKLIST.md), [release checklist and draft PR text](docs/RELEASE_CANDIDATE.md), and [screenshots](docs/screenshots/).
 

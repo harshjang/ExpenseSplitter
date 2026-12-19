@@ -6,6 +6,8 @@ External deployment is not configured or authorized. The current repo produces t
 
 Set `NODE_ENV=production`, `PORT`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL_CA`, `JWT_SECRET` (at least 32 random bytes), and restrictive `CORS_ORIGIN` in a secret manager/runtime config. The API refuses production startup without `DB_SSL_CA`; MySQL CA verification is enabled and cannot be disabled in that mode. Use a dedicated least-privilege database account, never the local Compose root account. Keep MySQL private to the application network and bind any developer-only host port to loopback. Terminate public HTTPS at a maintained reverse proxy or hosting ingress and forward requests only on a private network.
 
+Password reset currently has no production mail transport. Before enabling it for users, implement and verify an authenticated email provider integration, set a trusted HTTPS `PASSWORD_RESET_BASE_URL`, and add provider credentials only through the deployment secret manager. `SMTP_URL` by itself does not enable delivery in this build. Development uses an in-memory outbox only for automated isolated integration tests.
+
 ## Build, migrate, and release
 
 1. Build from a reviewed commit with the supported Node version: `npm ci`, `npm run check`, `npm test`, `npm run build:web`, `npm audit`. Run the isolated integration/browser workflow before packaging.
